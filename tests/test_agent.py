@@ -159,7 +159,7 @@ def scenario_tool_definitions_sent_to_ai():
                      "create_script", "decompose_intent", "delete_instance",
                      "edit_build", "find_instances", "insert_asset",
                      "inspect_hierarchy", "inspect_instance", "modify_instance",
-                     "plan_build", "recent_build_context", "recommend_assets"], names
+                     "plan_build", "plan_scene", "recent_build_context", "recommend_assets"], names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"
@@ -1615,13 +1615,13 @@ def scenario_groq_compat_agent_passes_tools():
 
     chat_options = provider.chat_calls[0][1]
     tools = chat_options.get("tools")
-    assert isinstance(tools, list) and len(tools) == 16, tools
+    assert isinstance(tools, list) and len(tools) == 17, tools
     names = [tool["name"] for tool in tools]
     assert names == ["analyze_scene", "asset_search", "build", "create_part",
                      "create_script", "decompose_intent", "delete_instance",
                      "edit_build", "find_instances", "insert_asset",
                      "inspect_hierarchy", "inspect_instance", "modify_instance",
-                     "plan_build", "recent_build_context", "recommend_assets"], names
+                     "plan_build", "plan_scene", "recent_build_context", "recommend_assets"], names
     # The definitions are the model-facing JSON Schema (vec3 flattened), exactly
     # what Groq's `tools` parameter accepts.
     create_part = [tool for tool in tools if tool["name"] == "create_part"][0]

@@ -245,6 +245,33 @@ def _positions_close(position, other):
     )
 
 
+def _vec3_positions_close(a, b):
+    """True when two vec3 dicts match within :data:`POSITION_EPSILON`.
+
+    Phase 8C: used to compare the model-supplied position with the
+    deterministic planned position of a scene-plan slot.
+    """
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return False
+    return all(
+        abs(a.get(key) - b.get(key)) <= POSITION_EPSILON
+        for key in ("x", "y", "z")
+    )
+
+
+def _find_plan_slot(entries, slot):
+    """Return the scene-plan entry with the given ``slot`` (or None).
+
+    Phase 8C: the slot names (``item_1``, ``item_2``, ...) come from
+    ``plan_scene``'s entries and map to the planned absolute positions that
+    ``insert_asset(plan_slot=...)`` must enforce.
+    """
+    for entry in entries or []:
+        if entry.get("slot") == slot:
+            return entry
+    return None
+
+
 def _compact_value(value, depth=0):
     """Return a JSON-serializable, size-bounded copy of ``value``.
 
@@ -457,7 +484,10 @@ def build_system_prompt(registry):
         "places it: give a vec3 'position', or a 'reference_path' to place it "
         "near an existing instance (e.g. when the user says 'near the "
         "SpawnLocation', inspect the scene first for its path), or neither to "
-        "use the plugin's default spot. After insert_asset succeeds the system "
+        "use the plugin's default spot. To realize a position planned by "
+        "plan_scene, pass the plan slot as 'plan_slot' (e.g. \"plan_slot\": "
+        "\"item_1\") - the exact planned position is then applied. After "
+        "insert_asset succeeds the system "
         "automatically verifies the placed instance at its reported path, so "
         "do not call inspect_instance yourself; report as soon as insert_asset "
         "succeeds.\n"
@@ -481,6 +511,15 @@ def build_system_prompt(registry):
         "scene (e.g. 'build a shop near the big tree' or 'make the house taller'), "
         "so you can understand the scene before acting instead of making many "
         "individual inspection calls. It is read-only and never changes the project.\n"
+        "- plan_scene plans positions for a multi-object placement goal BEFORE "
+        "inserting (Phase 8C). Give it a natural-language 'goal' like 'spread 3 "
+        "trees along the road'; it reads the scene, resolves the objects the goal "
+        "names, and returns a bounded, deterministic plan. Each planned placement "
+        "has a 'slot' (item_1, item_2, ...) and an absolute 'position'. To realize "
+        "a placement, call insert_asset and pass the slot as 'plan_slot' - the "
+        "planned position is then applied automatically and any conflicting "
+        "position or unknown slot is rejected. plan_scene is read-only and never "
+        "changes the project; call it before the insert_asset(s) that follow it.\n"
         "- decompose_intent turns a natural-language build/edit request into a "
         "structured, bounded execution plan (Phase 9B). After analyze_scene, call "
         "decompose_intent with the user's exact request and the scene_summary to "
@@ -1008,6 +1047,10 @@ class Agent:
         planned_steps = []
         plan_index = 0
         inspected_paths = {}
+        # Phase 8C: the placement plan produced by plan_scene. Each entry maps a
+        # stable slot name (item_1, item_2, ...) to the deterministic absolute
+        # position the model must use; insert_asset(plan_slot=...) enforces it.
+        scene_plan_entries = []
         # Phase 8D edit-mode state. ``edit_build`` is an orchestration tool: when
         # the model calls it, the loop enters edit mode so the Agent can modify
         # an existing build. Modified, newly-created, and deleted paths are
@@ -1248,9 +1291,85 @@ class Agent:
                 # dict is what gets compacted for the model.
                 cached_response_payload = None
 
+            # Phase 8C: plan_scene is a read-only planning tool. Compute the
+            # placement plan directly on the raw connection so the internal
+            # inspect_hierarchy/inspect_instance calls are not captured as the
+            # tool result; only the compact plan is shown to the model, and the
+            # per-slot positions are stored for insert_asset(plan_slot=...)
+            # enforcement later.
+            if call.name == "plan_scene":
+                plan = rbxforge.plan_scene_summary(
+                    self.rbx, call.arguments, self.timeout
+                )
+                skip_tool_execution = True
+                failure = None
+                if plan is None:
+                    failure = {
+                        "code": "execution_failed",
+                        "message": "plan_scene could not read the scene",
+                    }
+                    output = False
+                    scene_plan_entries = []
+                else:
+                    output = plan.get("result") or plan
+                    plan_result = plan.get("result") or {}
+                    scene_plan_entries = list(plan_result.get("entries") or [])
+                cached_response_payload = None
+
             if not skip_tool_execution:
                 output = None
                 failure = None
+                # Phase 8C: insert_asset may reference a plan slot from a prior
+                # plan_scene call. When it does, use the planned absolute
+                # position and strip the plan_slot arg so nothing invented
+                # reaches the plugin; the plan's own position is authoritative.
+                if call.name == "insert_asset":
+                    plan_slot = call.arguments.get("plan_slot")
+                    if plan_slot is not None:
+                        plan_entry = _find_plan_slot(scene_plan_entries, plan_slot)
+                        if plan_entry is None:
+                            failure = {
+                                "code": "unknown_plan_slot",
+                                "message": (
+                                    "no scene plan slot named {0!r}; call plan_scene "
+                                    "first and use one of its slot names".format(plan_slot)
+                                ),
+                            }
+                        elif not plan_entry.get("position"):
+                            failure = {
+                                "code": "plan_unplaceable",
+                                "message": "scene plan slot {0!r} has no position".format(
+                                    plan_slot
+                                ),
+                            }
+                        elif (
+                            call.arguments.get("position") is not None
+                            and not _vec3_positions_close(
+                                call.arguments["position"], plan_entry["position"]
+                            )
+                        ):
+                            failure = {
+                                "code": "plan_position_mismatch",
+                                "message": (
+                                    "scene plan slot {0!r} expects position {1}, not "
+                                    "{2}".format(
+                                        plan_slot,
+                                        json.dumps(plan_entry["position"], sort_keys=True),
+                                        json.dumps(
+                                            call.arguments["position"], sort_keys=True
+                                        ),
+                                    )
+                                ),
+                            }
+                        else:
+                            execute_params = dict(call.arguments)
+                            execute_params.pop("plan_slot", None)
+                            execute_params.pop("reference_path", None)
+                            execute_params["position"] = dict(plan_entry["position"])
+                    else:
+                        execute_params = call.arguments
+                else:
+                    execute_params = call.arguments
                 # Phase 8D: delete_instance is only allowed on objects that are
                 # part of the recent build context or have been touched during
                 # this edit. This prevents arbitrary project deletion.
@@ -1267,7 +1386,7 @@ class Agent:
                 if failure is None:
                     try:
                         output = self.registry.execute(
-                            capturer, call.name, call.arguments, self.timeout
+                            capturer, call.name, execute_params, self.timeout
                         )
                     except rbxforge.UnknownToolError as exc:
                         failure = {"code": "unknown_tool", "message": str(exc)}

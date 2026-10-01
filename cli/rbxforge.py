@@ -1501,6 +1501,20 @@ INSERT_ASSET_SCHEMA = {
     "required": ["asset_id"],
 }
 
+# Phase 8C: scene planning schema. The model supplies a goal; the tool reads
+# the hierarchy and returns a bounded deterministic placement plan.  The plan
+# entries carry a ``slot`` name that can later be used with ``insert_asset``
+# to inject a Studio-data-derived position via the ``plan_slot`` argument.
+PLAN_SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "goal": {
+            "type": "string", "min_length": 1, "max_length": 500,
+        },
+    },
+    "required": ["goal"],
+}
+
 
 def insert_asset_tool():
     """Build the insert_asset tool (Phase 7C).
@@ -1584,46 +1598,11 @@ def insert_asset_tool():
                                 MAX_ASSET_FRESHNESS_SECONDS,
                             ),
                         )
-        # Phase 8A: When reference_path is provided without an explicit position,
-        # resolve the position from the referenced instance's live properties.
-        reference_path = params.get("reference_path")
-        if reference_path is not None and params.get("position") is None:
-            # Try to inspect the referenced instance to get its position
-            try:
-                inspect_result = rbx.send_request(
-                    "inspect_instance", {"path": reference_path}, timeout
-                )
-                if inspect_result and inspect_result.get("ok"):
-                    result_data = inspect_result.get("result") or {}
-                    properties = result_data.get("properties") or {}
-                    pos = properties.get("Position")
-                    if pos and isinstance(pos, dict):
-                        # Resolve the Vector3 and add a sensible offset
-                        x = pos.get("x", 0)
-                        y = pos.get("y", 0)
-                        z = pos.get("z", 0)
-                        # Apply a default offset of (5, 0, 0) relative to the reference
-                        params["position"] = {"x": x + 5, "y": y, "z": z}
-                        rbx.log(
-                            "insert_asset: resolved position from reference_path {0}: {1} + offset = {2}"
-                            .format(reference_path, pos, params["position"])
-                        )
-                    else:
-                        rbx.log(
-                            "insert_asset: reference_path {0} has no Position property, using default placement"
-                            .format(reference_path)
-                        )
-                else:
-                    rbx.log(
-                        "insert_asset: could not inspect reference_path {0}, using default placement"
-                        .format(reference_path)
-                    )
-            except Exception as e:
-                rbx.log(
-                    "insert_asset: error inspecting reference_path {0}: {1}, using default placement"
-                    .format(reference_path, str(e))
-                )
-
+        # Placement: give either an absolute position or a reference_path to place
+        # near, never both. ``reference_path`` is resolved by the plugin, which
+        # already owns that logic (and its PLACEMENT_OFFSET) - the CLI must not
+        # pre-resolve it, or it would duplicate the placement rule and silently
+        # discard the plugin's own convention.
         if params.get("position") is not None and params.get("reference_path") is not None:
             raise InsertionPolicyError(
                 "conflicting_placement",
@@ -1669,6 +1648,84 @@ def insert_asset_tool():
         "reported path before success is reported (Phase 7D). Read-only "
         "search never inserts; this tool does.",
         INSERT_ASSET_SCHEMA,
+        run,
+    )
+
+
+def plan_scene_summary(rbx, params, timeout):
+    """Phase 8C: produce a bounded, deterministic placement plan.
+
+    Reads ``inspect_hierarchy`` through the given connection ``rbx``, builds a
+    scene object list, resolves references the ``goal`` mentions, and emits a
+    plan of placements (each with a ``slot`` name usable later via
+    ``insert_asset(plan_slot=...)``). Returns ``{"ok": True, "result": plan}``
+    on success, or ``None`` when the hierarchy cannot be read.
+    """
+
+    response = rbx.send_request(
+        "inspect_hierarchy", {"depth": 3}, timeout
+    )
+    if not response or not response.get("ok"):
+        return None
+    result = response.get("result") or {}
+    tree = result.get("tree") or []
+
+    planner_mod = _import_scene_planner()
+    if planner_mod is None:
+        return {"ok": False, "error": {"code": "planner_unavailable"}}
+
+    def inspector(inspect_params):
+        return rbx.send_request(
+            "inspect_instance", inspect_params, timeout
+        )
+
+    plan = planner_mod.build_scene_plan(
+        goal=params.get("goal", ""),
+        tree=tree,
+        inspector=inspector,
+    )
+    return {"ok": True, "result": plan["result"]}
+
+
+def plan_scene_tool():
+    """Build the plan_scene tool (Phase 8C).
+
+    ``plan_scene`` reads the current Workspace hierarchy, resolves the objects
+    the ``goal`` names, and returns a bounded, deterministic placement plan.
+    Every planned placement carries a ``slot`` (e.g. ``item_1``) that can be
+    passed back to ``insert_asset`` via ``plan_slot`` so the item is placed at
+    the exact planned position. The tool is read-only and never changes the
+    project. It must be used before any ``insert_asset`` call that wants a
+    planned position.
+    """
+
+    def run(rbx, params, timeout):
+        output = plan_scene_summary(rbx, params, timeout)
+        if output is None:
+            rbx.log("plan_scene failed: could not read hierarchy")
+            return False
+        plan = output.get("result") or {}
+        rbx.log(
+            "plan_scene OK: {0} item(s), {1} issue(s), {2} inspected "
+            "object(s)".format(
+                len(plan.get("entries") or []),
+                len(plan.get("issues") or []),
+                (plan.get("bounded") or {}).get("inspections_used", 0),
+            )
+        )
+        return output
+
+    return Tool(
+        "plan_scene",
+        "Plan placements for a building goal. Call this BEFORE inserting so "
+        "each new object gets a deterministic, scene-aware position. Read the "
+        "current Workspace, resolve the objects mentioned in 'goal' (e.g. "
+        "'spread 3 trees along the road'), and return a bounded plan of "
+        "placements, each with a 'slot' name (item_1, item_2, ...) and an "
+        "absolute 'position'. To place an item, use insert_asset and pass the "
+        "exact 'slot' value as 'plan_slot' so the planned position is applied. "
+        "This tool is read-only and never changes the project.",
+        PLAN_SCENE_SCHEMA,
         run,
     )
 
@@ -1787,6 +1844,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
+    "plan_scene",
 })
 
 
@@ -2034,6 +2092,7 @@ def default_registry():
     registry.register(insert_asset_tool())
     registry.register(build_tool())
     registry.register(plan_build_tool())
+    registry.register(plan_scene_tool())
     registry.register(edit_build_tool())
     registry.register(recent_build_context_tool())
     registry.register(delete_instance_tool())
@@ -2179,6 +2238,30 @@ def _import_agent():
         try:
             import agent  # reload after cli/ was added to sys.path
             return agent
+        except ImportError:
+            return None
+
+
+def _import_scene_planner():
+    """Lazily import cli/scene_planner.py and return the module (or None).
+
+    Mirrors ``_import_intent``: works both when this file runs as a script and
+    when it is loaded in-process by tests. The import is lazy so plain CLI use
+    never loads the scene-planning layer unless a plan_scene call happens.
+    """
+    import os
+    import sys
+
+    try:
+        import scene_planner
+        return scene_planner
+    except ImportError:
+        here = os.path.dirname(os.path.abspath(os.path.realpath(__file__)))
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        try:
+            import scene_planner  # reload after cli/ was added to sys.path
+            return scene_planner
         except ImportError:
             return None
 

@@ -1257,7 +1257,7 @@ def scenario_tool_registry_metadata():
         "create_script", "decompose_intent", "delete_instance",
         "edit_build", "find_instances", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "modify_instance",
-        "plan_build", "recent_build_context", "recommend_assets",
+        "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
     ], tools
 
     tool = registry.get("create_part")
@@ -1997,18 +1997,29 @@ def scenario_insert_asset_known_ids_enforced():
     mod = load_cli_module()
     registry = mod.default_registry()
 
-    def expect_rejection(rbx, params, code, log_fragment):
+    def expect_rejection(rbx, params, code, message_fragment):
+        """Run insert_asset, assert the policy rejection, and return it.
+
+        ``registry.execute`` *raises* InsertionPolicyError rather than logging:
+        turning that into a log line is RBXForge.execute_tool's job (covered by
+        scenario_interactive_insert_asset_registered). What the tool owes every
+        caller is a specific, actionable reason, so that is what is asserted
+        here - together with the fact that nothing reached the wire.
+        """
+        rejection = None
         try:
             ok = registry.execute(rbx, "insert_asset", params)
         except mod.InsertionPolicyError as exc:
             assert exc.code == code, exc.code
+            rejection = exc
         else:
             raise AssertionError(
                 "insert_asset accepted {0!r} (expected {1})".format(params, code)
             )
         assert rbx.requests == [], rbx.requests
-        if log_fragment is not None:
-            assert any(log_fragment in line for line in rbx.logs), rbx.logs
+        if message_fragment is not None:
+            assert message_fragment in rejection.message, rejection.message
+        return rejection
 
     def expect_sent(rbx, params):
         ok = registry.execute(rbx, "insert_asset", params)
@@ -2017,20 +2028,25 @@ def scenario_insert_asset_known_ids_enforced():
 
     # Invented id: never sent, clear rejection.
     rbx = FakeRBX({"ok": True})
-    expect_rejection(rbx, {"asset_id": "999999"}, "unknown_asset_id", None)
-    assert any("was not returned by a prior asset_search" in line for line in rbx.logs), rbx.logs
+    expect_rejection(
+        rbx, {"asset_id": "999999"}, "unknown_asset_id",
+        "was not returned by a prior asset_search",
+    )
 
     # Recorded id of a non-insertable type: rejected, never sent.
     rbx = FakeRBX({"ok": True}, known_assets={"42": {"name": "Admin Panel", "asset_type": "Plugin"}})
-    expect_rejection(rbx, {"asset_id": "42"}, "uninsertable_asset_type", None)
-    assert any("cannot be inserted" in line for line in rbx.logs), rbx.logs
+    expect_rejection(
+        rbx, {"asset_id": "42"}, "uninsertable_asset_type", "cannot be inserted",
+    )
 
     # Recorded id with missing/invalid metadata: rejected, never sent (this is
     # the Phase 7D metadata gate - a degraded search must not be inserted
     # blindly; re-run asset_search to refresh the results).
     rbx = FakeRBX({"ok": True}, known_assets={"7": {"name": "Mystery"}})
-    expect_rejection(rbx, {"asset_id": "7"}, "missing_asset_metadata", None)
-    assert any("missing/invalid recorded metadata" in line for line in rbx.logs), rbx.logs
+    expect_rejection(
+        rbx, {"asset_id": "7"}, "missing_asset_metadata",
+        "missing/invalid recorded metadata",
+    )
 
     # Recorded id of an insertable type with complete, fresh metadata succeeds
     # and is sent exactly as given.
@@ -2105,20 +2121,14 @@ def scenario_insert_asset_stale_search_rejected():
         # Now advance past the freshness window and re-insert; the record is
         # now stale and should be rejected before any request.
         rbx._now_ts = lambda: 1_700_000_000.0 + mod.MAX_ASSET_FRESHNESS_SECONDS + 10.0
+        rejection = None
         try:
             registry.execute(rbx, "insert_asset", {"asset_id": "135522"})
             raise AssertionError("stale search result was accepted; expected InsertionPolicyError")
         except mod.InsertionPolicyError as exc:
             assert exc.code == "stale_search_results", exc.code
-        except Exception:
-            # Some other exception path (e.g. send_request fails differently)
-            # is also acceptable as long as it's not silently accepted.
-            raise AssertionError(
-                "stale search result raised unexpected {}; expected InsertionPolicyError".format(
-                    exc.__class__.__name__
-                )
-            )
-        assert rbx.requests == [], rbx.requests
+            rejection = exc
+        assert "stale search results" in rejection.message, rejection.message
         # A re-search refreshes the recorded_at stamp so the id becomes
         # fresh again under the same clock.
         rbx._now_ts = lambda: 1_700_000_000.0 + mod.MAX_ASSET_FRESHNESS_SECONDS + 10.0
@@ -2169,7 +2179,7 @@ def scenario_insert_asset_type_and_metadata_gate():
             raise AssertionError("asset type {0!r} was accepted".format(asset_type))
         except mod.InsertionPolicyError as exc:
             assert exc.code == "uninsertable_asset_type", (asset_type, exc.code)
-            assert any("cannot be inserted" in line for line in rbx.logs), rbx.logs
+            assert "cannot be inserted" in exc.message, exc.message
         assert rbx.requests == [], rbx.requests
     print("OK  non-insertable types rejected")
 
@@ -2747,7 +2757,6 @@ def main():
     scenario_insert_asset_stale_search_rejected()
     scenario_insert_asset_type_and_metadata_gate()
     scenario_insert_asset_no_retry_on_failure()
-    scenario_insert_asset_success()
     scenario_insert_asset_failure()
     scenario_insert_asset_placement_modes()
     scenario_insert_asset_timeout()

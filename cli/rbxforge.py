@@ -1479,6 +1479,16 @@ MAX_ASSET_FRESHNESS_SECONDS = 600.0
 #: Keeps follow-up edit prompts small and deterministic.
 MAX_RECENT_BUILD_CONTEXT = 50
 
+#: Phase 8C: how many placement slots one plan may store. A plan emits at most
+#: ``scene_planner.MAX_PLAN_ITEMS`` (10) entries, so this is a hard ceiling, not
+#: a tuning knob - it exists so a malformed plan can never grow the table.
+MAX_SCENE_PLAN_SLOTS = 20
+
+#: Phase 8C: tolerance when comparing a model-supplied position against the
+#: planned one. A position that is merely *close* to the plan is rejected: if
+#: the model meant something different, the plan is what should win, silently.
+PLAN_POSITION_EPSILON = 1e-3
+
 INSERT_ASSET_SCHEMA = {
     "type": "object",
     "properties": {
@@ -1497,6 +1507,13 @@ INSERT_ASSET_SCHEMA = {
         # Optional full path of an existing instance to place the asset near
         # (e.g. "Workspace.SpawnLocation"); the plugin offsets from it.
         "reference_path": {"type": "string", "min_length": 1},
+        # Phase 8C: optional slot name from a plan_scene call (e.g. "item_1").
+        # The planned position is authoritative: it is resolved from the plan
+        # the connection stored, never from the model's own numbers.
+        "plan_slot": {
+            "type": "string", "min_length": 1, "max_length": 16,
+            "pattern": "^item_[0-9]{1,3}$",
+        },
     },
     "required": ["asset_id"],
 }
@@ -1609,6 +1626,48 @@ def insert_asset_tool():
                 "provide either 'position' or 'reference_path', not both",
             )
 
+        # Phase 8C: a plan_slot makes the planned position authoritative. The
+        # position comes from the plan this connection stored, never from the
+        # caller's numbers, and plan_slot itself is stripped so the plugin only
+        # ever sees a plain absolute position.
+        plan_slot = params.pop("plan_slot", None)
+        if plan_slot is not None:
+            lookup = getattr(rbx, "scene_plan_slot", None)
+            entry = lookup(plan_slot) if callable(lookup) else None
+            if entry is None:
+                known = getattr(rbx, "scene_plan_slots", None)
+                available = known() if callable(known) else []
+                raise InsertionPolicyError(
+                    "unknown_plan_slot",
+                    "plan_slot {0!r} is not in the current scene plan - call "
+                    "plan_scene first and use one of its slots{1}".format(
+                        plan_slot,
+                        " ({0})".format(", ".join(available)) if available else "",
+                    ),
+                )
+            planned = entry.get("position")
+            if not isinstance(planned, dict):
+                raise InsertionPolicyError(
+                    "plan_unplaceable",
+                    "scene plan slot {0!r} has no usable position".format(plan_slot),
+                )
+            supplied = params.get("position")
+            if supplied is not None and not _position_matches(supplied, planned):
+                raise InsertionPolicyError(
+                    "plan_position_mismatch",
+                    "plan_slot {0!r} planned position {1}; drop 'position' or pass "
+                    "exactly that value".format(
+                        plan_slot, json.dumps(planned, sort_keys=True),
+                    ),
+                )
+            if params.get("reference_path") is not None:
+                raise InsertionPolicyError(
+                    "conflicting_placement",
+                    "plan_slot {0!r} already fixes the position; it cannot be "
+                    "combined with 'reference_path'".format(plan_slot),
+                )
+            params["position"] = dict(planned)
+
         response = rbx.send_request("insert_asset", params, timeout)
         if response is None:
             rbx.log("insert_asset failed: no response from the plugin")
@@ -1643,12 +1702,27 @@ def insert_asset_tool():
         "(absolute vec3) or 'reference_path' (a path like "
         "'Workspace.SpawnLocation' to place near) or neither (the plugin "
         "places the asset beside the project's SpawnLocation). Insertable "
-        "asset types: Model, MeshPart, Decal, Audio. In the Agent path the "
-        "insertion is automatically verified with inspect_instance at the "
-        "reported path before success is reported (Phase 7D). Read-only "
-        "search never inserts; this tool does.",
+        "asset types: Model, MeshPart, Decal, Audio. To realize a position a "
+        "plan_scene call already worked out, pass its slot as 'plan_slot' "
+        "(e.g. \"plan_slot\": \"item_1\") instead of a position: the planned "
+        "position is then applied exactly, and a position that disagrees with "
+        "the plan is rejected rather than silently overriding it. In the "
+        "Agent path the insertion is automatically verified with "
+        "inspect_instance at the reported path before success is reported "
+        "(Phase 7D). Read-only search never inserts; this tool does.",
         INSERT_ASSET_SCHEMA,
         run,
+    )
+
+
+def _position_matches(supplied, planned):
+    """True when two vec3 dicts agree within :data:`PLAN_POSITION_EPSILON`."""
+    if not isinstance(supplied, dict) or not isinstance(planned, dict):
+        return False
+    return all(
+        isinstance(supplied.get(axis), (int, float))
+        and abs(supplied[axis] - planned.get(axis, 0)) <= PLAN_POSITION_EPSILON
+        for axis in ("x", "y", "z")
     )
 
 
@@ -1684,6 +1758,14 @@ def plan_scene_summary(rbx, params, timeout):
         tree=tree,
         inspector=inspector,
     )
+    entries = plan["result"].get("entries") or []
+    # Store the plan's slots on the connection so insert_asset(plan_slot=...)
+    # can resolve them. Done here rather than in the tool wrapper because the
+    # Agent calls this function directly (to keep the planner's internal
+    # inspect_* round-trips out of the model-visible tool result).
+    remember = getattr(rbx, "set_scene_plan", None)
+    if callable(remember):
+        remember(entries)
     return {"ok": True, "result": plan["result"]}
 
 
@@ -2382,6 +2464,10 @@ class RBXForge:
         # their search time so insert_asset can reject stale results. Defaults
         # to wall time; tests override it for deterministic staleness checks.
         self._now_ts = time.time
+        # Phase 8C: bounded table of placement slots produced by the most recent
+        # plan_scene call; insert_asset(plan_slot=...) resolves a position only
+        # from here, so the model can never invent a planned position.
+        self._scene_plan = {}
         # Phase 8D: lightweight context of objects created by the most recent
         # successful build, so follow-up edits can reference them naturally.
         self._recent_build_context = []
@@ -2470,6 +2556,42 @@ class RBXForge:
     def known_asset(self, asset_id):
         """The recorded metadata snapshot for ``asset_id``, or None."""
         return self._known_assets.get(str(asset_id))
+
+    # -- Phase 8C: scene plan slots ----------------------------------------- #
+
+    def set_scene_plan(self, entries):
+        """Store the placement slots a plan produced (bounded, last plan wins).
+
+        ``entries`` are the plan's placement entries, each carrying a ``slot``
+        name and an absolute ``position``. ``insert_asset(plan_slot=...)``
+        resolves a slot against this table, so a position can only ever come
+        from a plan that actually ran against the live scene - never from the
+        model. A new plan replaces the previous one: slots are meaningless once
+        the scene they were computed from has changed.
+        """
+        self._scene_plan = {}
+        for entry in entries or []:
+            if not isinstance(entry, dict):
+                continue
+            slot = entry.get("slot")
+            if not isinstance(slot, str) or not slot.strip():
+                continue
+            if len(self._scene_plan) >= MAX_SCENE_PLAN_SLOTS:
+                break
+            self._scene_plan[slot] = {
+                "slot": slot,
+                "position": entry.get("position"),
+                "reference_name": entry.get("reference_name"),
+                "note": entry.get("note"),
+            }
+
+    def scene_plan_slot(self, slot):
+        """The stored plan entry for ``slot``, or None."""
+        return self._scene_plan.get(str(slot))
+
+    def scene_plan_slots(self):
+        """Every currently-stored plan slot name, in plan order."""
+        return list(self._scene_plan)
 
     # -- Phase 8D: recent build context ------------------------------------ #
 
@@ -2745,6 +2867,16 @@ class RBXForge:
         """
         return self.execute_tool("inspect_instance", {"path": path}, timeout)
 
+    def plan_scene(self, goal, timeout=10.0):
+        """Plan placements for a goal and store the plan's slots (Phase 8C).
+
+        Read-only: reads the Workspace hierarchy, resolves the objects the goal
+        names, and stores one ``slot`` -> absolute position entry per planned
+        placement, ready for :meth:`insert_asset`'s ``plan_slot``. A new plan
+        replaces the previous one.
+        """
+        return self.execute_tool("plan_scene", {"goal": goal}, timeout)
+
     def asset_search(self, query, asset_type=None, max_results=None, timeout=10.0):
         """Search the Creator Store (Phase 7A) via the asset_search tool.
 
@@ -2786,7 +2918,7 @@ class RBXForge:
         return self.execute_tool("recommend_assets", params, timeout)
 
     def insert_asset(self, asset_id, parent_path=None, position=None,
-                     reference_path=None, timeout=10.0):
+                     reference_path=None, plan_slot=None, timeout=10.0):
         """Insert a Creator Store asset into the Studio project (Phase 7C).
 
         ``asset_id`` must be the exact id of an asset returned by a prior
@@ -2794,8 +2926,10 @@ class RBXForge:
         rejects ids it has not seen, so ids are never invented). ``parent_path``
         is the optional game-rooted container (default Workspace); give at most
         one of ``position`` (absolute vec3) and ``reference_path`` (a path to
-        place near, e.g. "Workspace.SpawnLocation"), or neither. Returns True
-        when the plugin reports the insertion, else False.
+        place near, e.g. "Workspace.SpawnLocation"), or neither. ``plan_slot``
+        (Phase 8C) is a slot from the last ``plan_scene`` call; the planned
+        position is then used and may not be combined with either of the other
+        two. Returns True when the plugin reports the insertion, else False.
         """
         params = {"asset_id": asset_id}
         if parent_path is not None:
@@ -2804,6 +2938,8 @@ class RBXForge:
             params["position"] = position
         if reference_path is not None:
             params["reference_path"] = reference_path
+        if plan_slot is not None:
+            params["plan_slot"] = plan_slot
         return self.execute_tool("insert_asset", params, timeout)
 
     def ask(self, prompt):
@@ -2996,6 +3132,13 @@ def repl(rbx, console, prompt="RBXForge> "):
                         limit = parsed
                         after = " ".join(words[:-1])
                 rbx.recommend_assets(after, limit=limit)
+        elif command == "plan_scene":
+            after = line.strip()[len(command):].strip()
+            if not after:
+                rbx.log("plan_scene: no goal given (e.g. "
+                        "'plan_scene spread three trees along the road')")
+            else:
+                rbx.plan_scene(after)
         elif command == "insert_asset":
             after = line.strip()[len(command):].strip()
             if not after:
@@ -3040,6 +3183,11 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  inspect_instance <path>")
             print("              - inspect one Workspace instance by its full path")
             print("                (e.g. Workspace.SpawnLocation)")
+            print("  plan_scene <goal>")
+            print("              - plan placements for a natural-language goal (e.g.")
+            print("                'plan_scene spread three trees along the road');")
+            print("                read-only, and each planned slot (item_1, item_2, ...)")
+            print("                can then be used as insert_asset's plan_slot")
             print("  asset_search <query> [max_results]")
             print("              - search the Creator Store over the Open Cloud API")
             print("                (read-only; default max_results: 5)")
@@ -3130,6 +3278,22 @@ def main(argv=None):
              "--asset-id into the project, report, then exit (the agent path "
              "instead requires the id to come from a prior asset_search / "
              "recommend_assets call)",
+    )
+    parser.add_argument(
+        "--plan-scene-once", action="store_true",
+        help="wait for the plugin to connect, plan placements for --goal "
+             "(e.g. 'spread three trees along the road'), print the plan, then "
+             "exit (read-only; does not modify the project)",
+    )
+    parser.add_argument(
+        "--goal", default=None,
+        help="natural-language placement goal for --plan-scene-once",
+    )
+    parser.add_argument(
+        "--plan-slot", default=None,
+        help="plan slot (e.g. item_1) to insert at for --insert-asset-once; the "
+             "position comes from the plan, so it may not be combined with "
+             "--position or --reference-path",
     )
     parser.add_argument(
         "--depth", type=int, default=None,
@@ -3304,6 +3468,16 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.inspect_instance(args.path, args.request_timeout) else 4
+        if args.plan_scene_once:
+            # Phase 8C --plan-scene-once: read-only. It reads the live hierarchy
+            # over the plugin connection, prints the plan, and exits without
+            # touching the project.
+            if not args.goal:
+                rbx.error("--plan-scene-once requires --goal <text>")
+                return 2
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.plan_scene(args.goal, args.request_timeout) else 4
         if args.insert_asset_once:
             # Phase 7C --insert-asset-once: the human types the id explicitly,
             # so it is recorded as a known asset before execution (the Agent
@@ -3313,6 +3487,10 @@ def main(argv=None):
                 return 2
             if args.position and args.reference_path:
                 rbx.error("--position and --reference-path may not both be given")
+                return 2
+            if args.plan_slot and (args.position or args.reference_path):
+                rbx.error("--plan-slot already fixes the position; it may not be "
+                          "combined with --position or --reference-path")
                 return 2
             position = None
             if args.position:
@@ -3334,7 +3512,8 @@ def main(argv=None):
             )
             return 0 if rbx.insert_asset(
                 args.asset_id, parent_path=args.parent_path, position=position,
-                reference_path=args.reference_path, timeout=args.request_timeout,
+                reference_path=args.reference_path, plan_slot=args.plan_slot,
+                timeout=args.request_timeout,
             ) else 4
         repl(rbx, console)
     finally:

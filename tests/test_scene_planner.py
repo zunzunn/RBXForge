@@ -566,6 +566,192 @@ def scenario_registry_plan_scene_hierarchy_failure():
     print("OK  plan_scene hierarchy failure is handled without crash")
 
 
+# --------------------------------------------------------------------------- #
+# insert_asset(plan_slot=...): the plan is the only source of a position
+# --------------------------------------------------------------------------- #
+
+
+def _plan_then_insert(goal, insert_params, insertable_id="135522"):
+    """Run plan_scene, then insert_asset with ``insert_params``.
+
+    Returns ``(plan, rbx)`` using a real RBXForge (so the plan-slot registry is
+    the production one) wired to a fake plugin.
+    """
+    import cli.rbxforge as rbxforge
+
+    rbx = rbxforge.RBXForge()
+    rbx._now_ts = lambda: 1_700_000_000.0
+    sent = []
+
+    def send_request(tool_name, params, timeout):
+        sent.append((tool_name, params))
+        if tool_name == "inspect_hierarchy":
+            return {"ok": True, "result": {"tree": _scene_tree()}}
+        if tool_name == "inspect_instance":
+            data = _SCENE_PROPS.get(params.get("path"))
+            if data is None:
+                return {"ok": False}
+            return {"ok": True, "result": {"properties": dict(data)}}
+        return {"ok": True, "result": {"asset_id": params.get("asset_id"),
+                                       "name": "Tree", "class": "Model",
+                                       "path": "Workspace/Tree"}}
+
+    rbx.send_request = send_request
+    rbx.log = lambda message: None
+    rbx.remember_assets([{"asset_id": insertable_id,
+                          "asset_type": "Model", "name": "Tree"}])
+
+    plan_output = rbx.registry.execute(rbx, "plan_scene", {"goal": goal})
+    assert plan_output and plan_output.get("ok") is True, plan_output
+    plan = plan_output["result"]
+
+    sent_before = len(sent)
+    params = {"asset_id": insertable_id}
+    params.update(insert_params)
+    registry = rbxforge.default_registry()
+    try:
+        inserted = registry.execute(rbx, "insert_asset", params)
+        error = None
+    except rbxforge.InsertionPolicyError as exc:
+        inserted = False
+        error = exc
+    return plan, sent[sent_before:], inserted, error
+
+
+def scenario_insert_asset_uses_planned_position():
+    """A plan_slot sends the plan's absolute position, not the caller's."""
+    plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road",
+        {"plan_slot": "item_2"},
+    )
+    assert error is None, error
+    assert inserted is True, inserted
+    assert len(sent) == 1, sent
+    tool_name, params = sent[0]
+    assert tool_name == "insert_asset", sent
+    planned = plan["entries"][1]["position"]
+    assert params["position"] == planned, (params, planned)
+    # plan_slot is a CLI-side concept: the plugin never sees it.
+    assert "plan_slot" not in params, params
+    print("OK  insert_asset(plan_slot) sends the planned position only")
+
+
+def scenario_insert_asset_plan_slot_rejections():
+    """Unknown slots, wrong positions, and reference_path conflicts are refused
+    before anything is sent."""
+    import cli.scene_planner as sp
+
+    # A slot that the plan never produced is never honoured.
+    _plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road", {"plan_slot": "item_9"},
+    )
+    assert inserted is False and error is not None, (inserted, error)
+    assert error.code == "unknown_plan_slot", error.code
+    assert sent == [], sent
+
+    # A position that disagrees with the plan is rejected, not silently applied.
+    _plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road",
+        {"plan_slot": "item_1", "position": {"x": 999, "y": 0, "z": 999}},
+    )
+    assert inserted is False and error is not None, (inserted, error)
+    assert error.code == "plan_position_mismatch", error.code
+    assert sent == [], sent
+
+    # The same position is accepted (float tolerance), so a model that echoes
+    # the plan back verbatim is not punished for it.
+    planned = sp.build_scene_plan(
+        goal="spread three trees along the road",
+        tree=_scene_tree(),
+        inspector=_make_inspector(),
+    )["result"]["entries"][0]["position"]
+    _plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road",
+        {"plan_slot": "item_1", "position": planned},
+    )
+    assert error is None, error
+    assert inserted is True, inserted
+    assert sent[0][1]["position"] == planned, sent
+
+    # reference_path cannot override a slot that already fixes the position.
+    _plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road",
+        {"plan_slot": "item_1", "reference_path": "Workspace.SpawnLocation"},
+    )
+    assert inserted is False and error is not None, (inserted, error)
+    assert error.code == "conflicting_placement", error.code
+    assert sent == [], sent
+
+    # Without plan_slot, nothing changes: no position is invented.
+    _plan, sent, inserted, error = _plan_then_insert(
+        "spread three trees along the road", {},
+    )
+    assert error is None, error
+    assert sent[0][1] == {"asset_id": "135522"}, sent
+    print("OK  plan_slot misuse is rejected before anything is sent")
+
+
+def scenario_plan_slot_registry_is_bounded():
+    """Slots are stored per plan, bounded, and replaced by the next plan."""
+    import cli.rbxforge as rbxforge
+
+    rbx = rbxforge.RBXForge()
+    assert rbx.scene_plan_slots() == [], rbx.scene_plan_slots()
+
+    rbx.set_scene_plan([
+        {"slot": "item_1", "position": {"x": 1, "y": 0, "z": 2}},
+        "not a dict",
+        {"position": {"x": 0, "y": 0, "z": 0}},          # no slot: skipped
+        {"slot": "", "position": {"x": 0, "y": 0, "z": 0}},  # blank: skipped
+    ])
+    assert rbx.scene_plan_slots() == ["item_1"], rbx.scene_plan_slots()
+    assert rbx.scene_plan_slot("item_1")["position"] == {"x": 1, "y": 0, "z": 2}
+    assert rbx.scene_plan_slot("item_2") is None
+
+    # The table is hard-bounded, so a malformed plan cannot grow it.
+    many = [{"slot": "item_{0}".format(i), "position": None}
+            for i in range(rbxforge.MAX_SCENE_PLAN_SLOTS + 25)]
+    rbx.set_scene_plan(many)
+    assert len(rbx.scene_plan_slots()) == rbxforge.MAX_SCENE_PLAN_SLOTS, (
+        len(rbx.scene_plan_slots())
+    )
+
+    # A new plan replaces the old one: slots computed from a scene that has
+    # since changed must not stay usable.
+    rbx.set_scene_plan([{"slot": "item_1", "position": {"x": 9, "y": 0, "z": 9}}])
+    assert rbx.scene_plan_slots() == ["item_1"], rbx.scene_plan_slots()
+    assert rbx.scene_plan_slot("item_2") is None
+    print("OK  scene-plan slot registry is bounded and last-plan-wins")
+
+
+def scenario_plan_slot_rejected_without_plan():
+    """plan_slot with no plan at all is refused rather than ignored."""
+    import cli.rbxforge as rbxforge
+
+    rbx = rbxforge.RBXForge()
+    rbx._now_ts = lambda: 1_700_000_000.0
+    rbx.remember_assets([{"asset_id": "135522", "asset_type": "Model",
+                          "name": "Cafe Shop"}])
+    sent = []
+
+    def send_request(tool_name, params, timeout):
+        sent.append((tool_name, params))
+        return {"ok": True, "result": {}}
+
+    rbx.send_request = send_request
+    rbx.log = lambda message: None
+    try:
+        rbxforge.default_registry().execute(
+            rbx, "insert_asset", {"asset_id": "135522", "plan_slot": "item_1"}
+        )
+    except rbxforge.InsertionPolicyError as exc:
+        assert exc.code == "unknown_plan_slot", exc.code
+    else:
+        raise AssertionError("plan_slot was accepted with no plan")
+    assert sent == [], sent
+    print("OK  plan_slot without a plan is rejected, nothing sent")
+
+
 def main():
     scenario_collect_scene_objects()
     scenario_collect_scene_objects_bounded()
@@ -588,6 +774,10 @@ def main():
     scenario_plan_relation_cap()
     scenario_registry_exposes_plan_scene()
     scenario_registry_plan_scene_hierarchy_failure()
+    scenario_insert_asset_uses_planned_position()
+    scenario_insert_asset_plan_slot_rejections()
+    scenario_plan_slot_registry_is_bounded()
+    scenario_plan_slot_rejected_without_plan()
     print("\nAll scene-planner scenarios passed.")
 
 

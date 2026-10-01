@@ -245,33 +245,6 @@ def _positions_close(position, other):
     )
 
 
-def _vec3_positions_close(a, b):
-    """True when two vec3 dicts match within :data:`POSITION_EPSILON`.
-
-    Phase 8C: used to compare the model-supplied position with the
-    deterministic planned position of a scene-plan slot.
-    """
-    if not isinstance(a, dict) or not isinstance(b, dict):
-        return False
-    return all(
-        abs(a.get(key) - b.get(key)) <= POSITION_EPSILON
-        for key in ("x", "y", "z")
-    )
-
-
-def _find_plan_slot(entries, slot):
-    """Return the scene-plan entry with the given ``slot`` (or None).
-
-    Phase 8C: the slot names (``item_1``, ``item_2``, ...) come from
-    ``plan_scene``'s entries and map to the planned absolute positions that
-    ``insert_asset(plan_slot=...)`` must enforce.
-    """
-    for entry in entries or []:
-        if entry.get("slot") == slot:
-            return entry
-    return None
-
-
 def _compact_value(value, depth=0):
     """Return a JSON-serializable, size-bounded copy of ``value``.
 
@@ -1047,10 +1020,6 @@ class Agent:
         planned_steps = []
         plan_index = 0
         inspected_paths = {}
-        # Phase 8C: the placement plan produced by plan_scene. Each entry maps a
-        # stable slot name (item_1, item_2, ...) to the deterministic absolute
-        # position the model must use; insert_asset(plan_slot=...) enforces it.
-        scene_plan_entries = []
         # Phase 8D edit-mode state. ``edit_build`` is an orchestration tool: when
         # the model calls it, the loop enters edit mode so the Agent can modify
         # an existing build. Modified, newly-created, and deleted paths are
@@ -1294,9 +1263,9 @@ class Agent:
             # Phase 8C: plan_scene is a read-only planning tool. Compute the
             # placement plan directly on the raw connection so the internal
             # inspect_hierarchy/inspect_instance calls are not captured as the
-            # tool result; only the compact plan is shown to the model, and the
-            # per-slot positions are stored for insert_asset(plan_slot=...)
-            # enforcement later.
+            # tool result; only the compact plan is shown to the model. The
+            # connection stores the plan's slots, so a later insert_asset can
+            # pass plan_slot and the tool resolves the planned position itself.
             if call.name == "plan_scene":
                 plan = rbxforge.plan_scene_summary(
                     self.rbx, call.arguments, self.timeout
@@ -1309,67 +1278,14 @@ class Agent:
                         "message": "plan_scene could not read the scene",
                     }
                     output = False
-                    scene_plan_entries = []
                 else:
                     output = plan.get("result") or plan
-                    plan_result = plan.get("result") or {}
-                    scene_plan_entries = list(plan_result.get("entries") or [])
                 cached_response_payload = None
 
             if not skip_tool_execution:
                 output = None
                 failure = None
-                # Phase 8C: insert_asset may reference a plan slot from a prior
-                # plan_scene call. When it does, use the planned absolute
-                # position and strip the plan_slot arg so nothing invented
-                # reaches the plugin; the plan's own position is authoritative.
-                if call.name == "insert_asset":
-                    plan_slot = call.arguments.get("plan_slot")
-                    if plan_slot is not None:
-                        plan_entry = _find_plan_slot(scene_plan_entries, plan_slot)
-                        if plan_entry is None:
-                            failure = {
-                                "code": "unknown_plan_slot",
-                                "message": (
-                                    "no scene plan slot named {0!r}; call plan_scene "
-                                    "first and use one of its slot names".format(plan_slot)
-                                ),
-                            }
-                        elif not plan_entry.get("position"):
-                            failure = {
-                                "code": "plan_unplaceable",
-                                "message": "scene plan slot {0!r} has no position".format(
-                                    plan_slot
-                                ),
-                            }
-                        elif (
-                            call.arguments.get("position") is not None
-                            and not _vec3_positions_close(
-                                call.arguments["position"], plan_entry["position"]
-                            )
-                        ):
-                            failure = {
-                                "code": "plan_position_mismatch",
-                                "message": (
-                                    "scene plan slot {0!r} expects position {1}, not "
-                                    "{2}".format(
-                                        plan_slot,
-                                        json.dumps(plan_entry["position"], sort_keys=True),
-                                        json.dumps(
-                                            call.arguments["position"], sort_keys=True
-                                        ),
-                                    )
-                                ),
-                            }
-                        else:
-                            execute_params = dict(call.arguments)
-                            execute_params.pop("plan_slot", None)
-                            execute_params.pop("reference_path", None)
-                            execute_params["position"] = dict(plan_entry["position"])
-                    else:
-                        execute_params = call.arguments
-                else:
-                    execute_params = call.arguments
+                execute_params = call.arguments
                 # Phase 8D: delete_instance is only allowed on objects that are
                 # part of the recent build context or have been touched during
                 # this edit. This prevents arbitrary project deletion.

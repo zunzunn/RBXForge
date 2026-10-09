@@ -2918,7 +2918,7 @@ class RBXForge:
         return self.execute_tool("recommend_assets", params, timeout)
 
     def insert_asset(self, asset_id, parent_path=None, position=None,
-                     reference_path=None, plan_slot=None, timeout=10.0):
+                     reference_path=None, timeout=10.0, plan_slot=None):
         """Insert a Creator Store asset into the Studio project (Phase 7C).
 
         ``asset_id`` must be the exact id of an asset returned by a prior
@@ -2930,6 +2930,9 @@ class RBXForge:
         (Phase 8C) is a slot from the last ``plan_scene`` call; the planned
         position is then used and may not be combined with either of the other
         two. Returns True when the plugin reports the insertion, else False.
+
+        ``plan_slot`` is last so ``timeout`` keeps its original position for
+        callers that pass it positionally.
         """
         params = {"asset_id": asset_id}
         if parent_path is not None:

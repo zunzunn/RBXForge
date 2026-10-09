@@ -539,6 +539,7 @@ class MultiFakeRBX:
         self.logs = []
         self.known_assets = dict(known_assets) if known_assets else {}
         self._recent_build_context = []
+        self._scene_plan = {}
 
     def send_request(self, tool, params, timeout):
         self.requests.append((tool, params))
@@ -568,6 +569,20 @@ class MultiFakeRBX:
 
     def known_asset(self, asset_id):
         return self.known_assets.get(str(asset_id))
+
+    # -- Phase 8C: scene plan slots ----------------------------------------- #
+
+    def set_scene_plan(self, entries):
+        self._scene_plan = {}
+        for entry in entries or []:
+            if isinstance(entry, dict) and entry.get("slot"):
+                self._scene_plan[entry["slot"]] = entry
+
+    def scene_plan_slot(self, slot):
+        return self._scene_plan.get(str(slot))
+
+    def scene_plan_slots(self):
+        return list(self._scene_plan)
 
 
 class BuildFakeRBX(MultiFakeRBX):
@@ -600,6 +615,64 @@ class BuildFakeRBX(MultiFakeRBX):
             if index < len(payloads):
                 return payloads[index]
         return self.payloads.get(tool)
+
+
+class PlanFakeRBX(BuildFakeRBX):
+    """BuildFakeRBX extended for Phase 8C plan_scene tests.
+
+    ``hierarchy`` is the inspect_hierarchy tree the planner reads, and
+    ``verify_map`` supplies per-path inspect_instance payloads used by the
+    planner's own inspections. The insert response echoes the position the tool
+    actually sent and the resulting instance is then readable back at that same
+    position, so a wrong position would fail loudly instead of passing by
+    accident.
+    """
+
+    def __init__(self, hierarchy, known_assets=None, verify_map=None):
+        super().__init__({}, known_assets=known_assets, verify_map=verify_map)
+        self.hierarchy = hierarchy
+        self.inserted = {}
+
+    def send_request(self, tool, params, timeout):
+        if tool == "inspect_hierarchy":
+            self.requests.append((tool, params))
+            return {"ok": True, "result": {"tree": self.hierarchy}}
+        if tool == "insert_asset":
+            self.requests.append((tool, params))
+            path = "Workspace/Tree"
+            self.inserted[path] = {
+                "name": "Tree",
+                "className": "Model",
+                "path": path,
+                "parent_path": "Workspace",
+                "position": params.get("position"),
+            }
+            return {
+                "ok": True,
+                "result": {
+                    "asset_id": params.get("asset_id"),
+                    "name": "Tree",
+                    "class": "Model",
+                    "parent_path": "Workspace",
+                    "path": path,
+                    "positioned": True,
+                    "placement": "position",
+                    "position": params.get("position"),
+                },
+            }
+        if tool == "inspect_instance":
+            path = params.get("path")
+            if path in self.inserted:
+                self.requests.append((tool, params))
+                found = self.inserted[path]
+                return {"ok": True, "result": {
+                    "name": found["name"],
+                    "className": found["className"],
+                    "path": found["path"],
+                    "parent_path": found["parent_path"],
+                    "properties": {"Position": found["position"]},
+                }}
+        return super().send_request(tool, params, timeout)
 
 
 def find_payload(query="Baseplate", total=1, matches=None, max_results=20):
@@ -1023,6 +1096,92 @@ def scenario_insert_asset_action_tool():
     assert result_known_fail.steps[0]["ok"] is False, result_known_fail.steps
     assert rbx_known_fail.requests == [("insert_asset", {"asset_id": "135522"})], rbx_known_fail.requests
     print("OK  insert_asset plugin-side failure reported as execution_failed; exactly one request; no verify")
+
+
+def scenario_plan_scene_then_insert_by_slot():
+    """Phase 8C end-to-end: plan_scene hands the model a bounded plan of slots,
+    and insert_asset(plan_slot=...) places each asset at the planned position
+    without the model ever naming a coordinate. A slot that the plan did not
+    produce is rejected as insert_rejected with nothing sent."""
+    mod = load_agent_module()
+
+    def node(name, class_name, children=None):
+        entry = {"name": name, "class": class_name, "path": "Workspace/" + name}
+        if children:
+            entry["children"] = children
+        return entry
+
+    hierarchy = [{
+        "name": "Workspace", "class": "Workspace", "path": "Workspace",
+        "children": [
+            node("SpawnLocation", "SpawnLocation"),
+            node("Baseplate", "Part"),
+            node("Road", "Part"),
+        ],
+    }]
+    road_props = {
+        "Position": {"x": 0, "y": 0, "z": 12},
+        "Size": {"x": 40, "y": 1, "z": 4},
+    }
+    scene_payloads = {
+        "Workspace/Road": {"ok": True, "result": {"properties": dict(road_props)}},
+        "Workspace/Baseplate": {"ok": True, "result": {"properties": {
+            "Position": {"x": 0, "y": 0, "z": 0},
+            "Size": {"x": 512, "y": 1, "z": 512},
+        }}},
+        "Workspace/SpawnLocation": {"ok": True, "result": {"properties": {
+            "Position": {"x": 0, "y": 0, "z": 0},
+        }}},
+    }
+    known = {"135522": {"asset_id": "135522", "asset_type": "Model", "name": "Tree"}}
+
+    provider = SequenceProvider([
+        json.dumps({"tool": "plan_scene",
+                    "arguments": {"goal": "spread three trees along the road"}}),
+        json.dumps({"tool": "insert_asset",
+                    "arguments": {"asset_id": "135522", "plan_slot": "item_1"}}),
+        json.dumps({"message": "Planned and placed a tree along the road."}),
+    ])
+    rbx = PlanFakeRBX(hierarchy, known_assets=known, verify_map=scene_payloads)
+    result = make_agent(provider, rbx=rbx).run("spread three trees along the road")
+
+    assert result.ok is True, result
+    assert [step["tool"] for step in result.steps] == [
+        "plan_scene", "insert_asset", "inspect_instance",
+    ], result.steps
+    assert all(step["ok"] for step in result.steps), result.steps
+
+    # The planner's own inspect_hierarchy/inspect_instance round-trips are
+    # planning detail, not tool results: they never become a step.
+    assert [step["tool"] for step in result.steps].count("inspect_hierarchy") == 0, result.steps
+
+    # The connection stored the plan, so exactly one insert_asset went out and
+    # it carried the planned position -- not anything the model invented.
+    inserts = [p for tool, p in rbx.requests if tool == "insert_asset"]
+    assert len(inserts) == 1, rbx.requests
+    assert "plan_slot" not in inserts[0], inserts[0]
+    planned = rbx.scene_plan_slot("item_1")
+    assert planned is not None, rbx.scene_plan_slots()
+    assert inserts[0]["position"] == planned["position"], (inserts[0], planned)
+    assert planned["position"] == {"x": -13.333, "y": 0.0, "z": 12.0}, planned
+    print("OK  plan_scene slots drive insert_asset placement with no model-chosen coordinates")
+
+    # A slot the plan never produced is refused before the wire, and the agent
+    # reports the specific reason instead of a generic failure.
+    provider_bad = SequenceProvider([
+        json.dumps({"tool": "plan_scene",
+                    "arguments": {"goal": "spread three trees along the road"}}),
+        json.dumps({"tool": "insert_asset",
+                    "arguments": {"asset_id": "135522", "plan_slot": "item_9"}}),
+    ])
+    rbx_bad = PlanFakeRBX(hierarchy, known_assets=known, verify_map=scene_payloads)
+    result_bad = make_agent(provider_bad, rbx=rbx_bad).run("use a slot that was never planned")
+    assert result_bad.ok is False, result_bad
+    assert result_bad.error["code"] == "insert_rejected", result_bad.error
+    assert [step["tool"] for step in result_bad.steps] == ["plan_scene", "insert_asset"], result_bad.steps
+    assert result_bad.steps[1]["ok"] is False, result_bad.steps
+    assert [tool for tool, _ in rbx_bad.requests].count("insert_asset") == 0, rbx_bad.requests
+    print("OK  unplanned plan_slot rejected as insert_rejected with nothing sent")
 
 
 def scenario_scene_aware_building():
@@ -2596,6 +2755,7 @@ def main():
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()
     scenario_insert_asset_action_tool()
+    scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()
     scenario_intelligent_build_planning()
     scenario_iterative_build_editing()

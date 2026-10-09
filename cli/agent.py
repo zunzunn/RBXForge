@@ -362,6 +362,32 @@ class CapturingRBX:
             return lookup(asset_id)
         return None
 
+    def set_scene_plan(self, entries):
+        """Delegate Phase 8C scene-plan storage to the wrapped connection.
+
+        The planner stores its slots on the real connection (it runs outside the
+        registry so its inspect_* round-trips stay out of the model-visible tool
+        result), but insert_asset runs through this wrapper. Without the
+        delegation the tool would see no plan and reject every plan_slot, so the
+        planned position could never be used from the agent.
+        """
+        setter = getattr(self._rbx, "set_scene_plan", None)
+        if setter is None:
+            return None
+        return setter(entries)
+
+    def scene_plan_slot(self, slot):
+        lookup = getattr(self._rbx, "scene_plan_slot", None)
+        if lookup is None:
+            return None
+        return lookup(slot)
+
+    def scene_plan_slots(self):
+        lookup = getattr(self._rbx, "scene_plan_slots", None)
+        if lookup is None:
+            return []
+        return list(lookup())
+
 
 # --------------------------------------------------------------------------- #
 # Tool definitions for the model

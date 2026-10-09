@@ -528,6 +528,61 @@ result.
 asset deletion, unbounded planning loops, or generalized code generation beyond
 script creation through the existing `create_script` tool.
 
+### Phase 8C — Bounded Scene Planning
+
+> **Status:** Done. `plan_scene` reads the live Workspace, resolves natural-language
+> spatial relationships (around / in front of / along / between / near / spread), and
+> emits a bounded, deterministic placement plan whose `slot`s `insert_asset` executes
+> via `plan_slot` — so the model never invents coordinates.
+
+**Goal:** turn a spatial goal such as "spread three trees along the road" or "put
+lamps in front of the shop" into concrete world positions derived only from real
+scene data, before any object is inserted.
+
+**Deliverables:**
+
+- **`cli/scene_planner.py`:** a pure, read-only, standard-library planner
+  (`build_scene_plan`). It collects at most `MAX_SCENE_OBJECTS` (50) instances from a
+  bounded `inspect_hierarchy` snapshot, resolves references (aliases for spawn /
+  baseplate, exact/prefix/substring name match, then class match) into
+  resolved / ambiguous / missing, issues at most `MAX_SCENE_INSPECTIONS` (20)
+  `inspect_instance` round-trips for anchor position/size, and parses at most
+  `MAX_RELATIONS` (4) spatial relationships. Placements use a seed derived from the
+  goal (`zlib.crc32`), so identical inputs produce identical plans, and avoid
+  overlapping existing anchors or earlier placements (bounded `MAX_OVERLAP_RETRIES`).
+- **`plan_scene` tool:** registered in the CLI `ToolRegistry` (schema: `goal`
+  required, non-empty, length-capped). It is read-only orchestration — the planner's
+  own `inspect_hierarchy` / `inspect_instance` round-trips are **not** exposed to the
+  model as tool results. It stores one `slot` → position entry per planned item in a
+  bounded per-session registry (`MAX_SCENE_PLAN_SLOTS`) on the connection, and returns
+  a bounded, structured result (goal, `bounded` counters, references, unresolved
+  references, inspected objects, placement `entries`, issues). Exposed to the REPL
+  (`plan_scene <goal>`) and the one-shot CLI (`--plan-scene-once --goal ...`).
+- **`insert_asset` integration:** `insert_asset` accepts an optional `plan_slot`. When
+  present, the planned position is authoritative: the tool resolves the slot from the
+  stored plan and applies the exact position (an explicit `position` may only confirm
+  it, within `PLAN_POSITION_EPSILON`; a conflicting position is `invalid_params`), and
+  an unknown slot is rejected as `insert_rejected` before anything is sent.
+- **No protocol change:** `plan_scene` is local; `insert_asset`'s `plan_slot` is
+  resolved entirely on the CLI side and still travels as a normal `position`.
+
+**Verification criteria:**
+
+- Automated tests (`tests/test_scene_planner.py` plus the agent scenario
+  `plan_scene → insert_asset(plan_slot)`) cover deterministic plans, each spatial
+  relationship, ambiguous/missing references, the inspection/object/item caps,
+  overlap avoidance, slot storage, planned-position enforcement, conflicting/unknown
+  slots, and the full agent flow.
+- The planner never changes the project, never invents scene facts (unresolvable
+  references are reported, not guessed), and every position derives only from
+  reported `Position`/`Size` data or a documented bounded default.
+
+**Dependencies:** Phases 4A/4B/4C (inspection) and 7C (insert_asset).
+
+**Explicitly NOT included:** purchasing assets, arbitrary external downloads, asset
+deletion, instance-orientation inference beyond the documented +Z convention, or
+unbounded scene traversal/planning.
+
 ### Phase 8D — Iterative Build Editing
 
 > **Status:** Done. The Agent remembers a lightweight context of recently-built
@@ -703,4 +758,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 5 — Building Systems | **In progress** (5A color enum done; 5B physics defaults done; 5C material enum/default + validation done) |
 | Phase 6 — Gameplay Logic | **In progress** (6A `create_script` done: script creation with type/parent/source; 6B `modify_instance` done: allowlisted property changes on existing instances; 6C verification behavior extensions) |
 | Phase 7 — Autonomous Game Development | **In progress** (7A asset discovery done: `asset_search` searches the public Roblox Creator Store over the Open Cloud API — read-only, local HTTP, no plugin/Studio changes; exposed to the REPL, the one-shot CLI, and the agent without ending the agent loop; 7B asset ranking done: `recommend_assets` ranks search results into a bounded, deterministic, explainable recommendation list — read-only, no extra API calls, likewise exposed; 7C asset insertion done: `insert_asset` inserts a Creator Store asset by an id a prior search/ranking returned — ids are never invented, placement is explicit/near-a-reference/default; 7D verification done: after `insert_asset` the Agent automatically verifies the placed instance with `inspect_instance` and fails closed on mismatch/missing/timeout, and the plugin defends against silent parenting failures, duplicate-name exhaustion, and inconsistent paths) |
-| Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |
+| Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |

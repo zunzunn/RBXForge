@@ -1,10 +1,10 @@
 # RBXForge — Tool System
 
-> **Status:** Sixteen tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Seventeen tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_script in Phase 6A,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
-> insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, edit_build /
-> recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
+> insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
+> edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
@@ -393,6 +393,37 @@ as a one-shot flag. The one-shot CLI seeds the id as known before execution. Exi
   process explicit and verifiable.
 
 `plan_build` is exposed to the Agent only; there is no separate REPL or one-shot CLI flag.
+
+### plan_scene (Phase 8C)
+
+- **Purpose:** Turn a **spatial goal** ("spread three trees along the road", "put two
+  lamps in front of the shop") into concrete world positions derived only from the real
+  scene, so the model never invents coordinates. It is **read-only** and does not create
+  anything; the plan's `slot`s are later executed by `insert_asset` (`plan_slot`).
+- **Execution model:** **Agent/CLI-side orchestration** (`cli/scene_planner.py`). It reads
+  a bounded `inspect_hierarchy` snapshot and issues a bounded number of
+  `inspect_instance` round-trips for anchor `Position`/`Size`; those internal reads are
+  **not** exposed to the model as tool results. The resulting plan is stored on the
+  connection in a bounded per-session registry (`MAX_SCENE_PLAN_SLOTS`).
+- **Inputs (schema, validated before calling):**
+  - `goal` — required non-empty string (length-capped). The natural-language placement
+    goal.
+- **Output (bounded, structured):** `{ goal, bounded{...}, references[], unresolved_references[],
+  inspected_objects[], entries[], issues[] }`. Each `entries` item has a `slot`
+  (`item_1`, `item_2`, ...), the resolved `reference`/`reference_name`, the `relation`,
+  the planned `position` (`{x,y,z}`), and a human note. `bounded` reports the
+  object/inspection/item caps and whether anything was truncated.
+- **Planning guarantees:** strictly bounded (`MAX_SCENE_OBJECTS` 50,
+  `MAX_SCENE_INSPECTIONS` 20, `MAX_PLAN_ITEMS` 10, `MAX_RELATIONS` 4); deterministic
+  (seed derived from the goal, so identical inputs give identical plans); references that
+  do not resolve to exactly one instance are reported as missing/ambiguous rather than
+  guessed. Instance orientation is not available, so "in front of" uses the documented
+  +Z convention.
+- **Non-goals:** no project changes, no asset purchasing/deletion, no unbounded traversal,
+  no orientation inference beyond the documented convention.
+
+The CLI exposes `plan_scene <goal>` as a REPL command and `--plan-scene-once --goal ...`
+as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slot`.
 
 ### edit_build (Phase 8D)
 

@@ -715,6 +715,36 @@ CREATE_SCRIPT_DEFAULT_PARAMS = {
     "source": 'print("Hello from RBXForge")\n',
 }
 
+# UI types supported by the create_ui tool (Phase 5D).
+UI_TYPES = ["ScreenGui"]
+
+# Single source of truth for the create_ui schema (Phase 5D). The CLI validates
+# this list first and the plugin validates it again; the model-facing schema
+# inherits it automatically through the schema conversion.
+CREATE_UI_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "min_length": 1},
+        "type": {"type": "string", "enum": UI_TYPES, "default": "ScreenGui"},
+        # Optional game-rooted parent path (e.g. "CoreGui"). When omitted the
+        # plugin uses the default: game.CoreGui.
+        "parent_path": {"type": "string", "min_length": 1},
+        # Visible state of the GUI.
+        "enabled": {"type": "boolean", "default": True},
+        # Whether the GUI resets when the player respawns.
+        "resetOnSpawn": {"type": "boolean", "default": False},
+    },
+    "required": ["name"],
+}
+
+CREATE_UI_DEFAULT_PARAMS = {
+    "name": "RBXForgeUIScreen",
+    "type": "ScreenGui",
+    "parent_path": "CoreGui",
+    "enabled": True,
+    "resetOnSpawn": False,
+}
+
 
 def create_script_tool():
     """Build the create_script tool (Phase 6).
@@ -752,6 +782,45 @@ def create_script_tool():
         "StarterPlayer.StarterPlayerScripts for LocalScript, ReplicatedStorage "
         "for ModuleScript). source is optional Luau source code.",
         CREATE_SCRIPT_SCHEMA,
+        run,
+    )
+
+
+def create_ui_tool():
+    """Build the create_ui tool (Phase 5D).
+
+    Creates a ScreenGui (or other UI type) in the project via the plugin,
+    placed at the given parent path (game-rooted) or the plugin's default
+    container. The CLI validates name/type/enabled/resetOnSpawn first;
+    the plugin re-validates and resolves the parent.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("create_ui", params, timeout)
+        if response is None:
+            rbx.log("create_ui failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("create_ui OK: created {0} ({1}) at {2}".format(
+                result.get("name"), result.get("type"),
+                result.get("path", "?"),
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("create_ui FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "create_ui",
+        "Create a ScreenGui in the project. parent_path is optional and "
+        "game-rooted (e.g. 'CoreGui'); when omitted the plugin uses the "
+        "default container (game.CoreGui). enabled controls visibility "
+        "(default true); resetOnSpawn controls whether the GUI resets on "
+        "player respawn (default false).",
+        CREATE_UI_SCHEMA,
         run,
     )
 
@@ -2165,6 +2234,7 @@ def default_registry():
     registry = ToolRegistry()
     registry.register(create_part_tool())
     registry.register(create_script_tool())
+    registry.register(create_ui_tool())
     registry.register(modify_instance_tool())
     registry.register(inspect_hierarchy_tool())
     registry.register(find_instances_tool())
@@ -2829,6 +2899,15 @@ class RBXForge:
             params = CREATE_SCRIPT_DEFAULT_PARAMS
         return self.execute_tool("create_script", params, timeout)
 
+    def create_ui(self, params=None, timeout=10.0):
+        """Create a ScreenGui in Studio via the registered create_ui tool.
+
+        ``params`` defaults to the fixed test parameters when omitted.
+        """
+        if params is None:
+            params = CREATE_UI_DEFAULT_PARAMS
+        return self.execute_tool("create_ui", params, timeout)
+
     def modify_instance(self, path, properties, timeout=10.0):
         """Modify an instance's allowlisted properties in Studio via the
         registered modify_instance tool.
@@ -3049,6 +3128,12 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["name"] = after
             rbx.create_script(params)
+        elif command == "create_ui":
+            after = line.strip()[len(command):].strip()
+            params = dict(CREATE_UI_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                params["name"] = after
+            rbx.create_ui(params)
         elif command == "modify_instance":
             after = line.strip()[len(command):].strip()
             brace = after.find("{")
@@ -3174,6 +3259,9 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  create_script [name]")
             print("              - run the create_script tool (creates a test Script in")
             print("                ServerScriptService; optional name overrides the default)")
+            print("  create_ui [name]")
+            print("              - run the create_ui tool (creates a ScreenGui in")
+            print("                CoreGui; optional name overrides the default)")
             print("  modify_instance <path> <json>")
             print("              - run the modify_instance tool (changes allowlisted")
             print("                properties on one instance, e.g.")
@@ -3287,6 +3375,10 @@ def main(argv=None):
         help="wait for the plugin to connect, plan placements for --goal "
              "(e.g. 'spread three trees along the road'), print the plan, then "
              "exit (read-only; does not modify the project)",
+    )
+    parser.add_argument(
+        "--create-ui-once", action="store_true",
+        help="wait for the plugin to connect, create one ScreenGui, report, then exit",
     )
     parser.add_argument(
         "--goal", default=None,
@@ -3435,6 +3527,10 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.create_script(timeout=args.request_timeout) else 4
+        if args.create_ui_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.create_ui(timeout=args.request_timeout) else 4
         if args.modify_instance_once:
             if not args.path:
                 rbx.error("--modify-instance-once requires --path <path>")

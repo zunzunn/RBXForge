@@ -680,6 +680,17 @@ local DEFAULT_SCRIPT_PARENTS = {
 	ModuleScript = game.ReplicatedStorage,
 }
 
+-- UI types supported by create_ui (Phase 5D) mapped to their Instance class.
+local UI_CLASSES = {
+	ScreenGui = "ScreenGui",
+}
+
+-- Per-type default containers used when `parent_path` is omitted. These are
+-- the conventional homes for each UI type in a fresh Roblox place.
+local DEFAULT_UI_PARENTS = {
+	ScreenGui = game.CoreGui,
+}
+
 local function handleCreateScript(id, params)
 	params = params or {}
 	local name = params.name
@@ -1384,6 +1395,117 @@ local function handleInsertAsset(id, params)
 	return sendResponse(id, true, result)
 end
 
+local function handleCreateUI(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty string",
+		})
+	end
+
+	local uiType = params.type
+	if uiType == nil then
+		uiType = "ScreenGui"
+	end
+	local uiClass = UI_CLASSES[uiType]
+	if type(uiType) ~= "string" or not uiClass then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "unsupported UI type: " .. tostring(uiType),
+		})
+	end
+
+	local enabled = params.enabled
+	if enabled == nil then
+		enabled = true
+	elseif type(enabled) ~= "boolean" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.enabled must be a boolean",
+		})
+	end
+
+	local resetOnSpawn = params.resetOnSpawn
+	if resetOnSpawn == nil then
+		resetOnSpawn = false
+	elseif type(resetOnSpawn) ~= "boolean" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.resetOnSpawn must be a boolean",
+		})
+	end
+
+	local parentPath = params.parent_path
+	local parent
+	if parentPath ~= nil then
+		if type(parentPath) ~= "string" or parentPath == "" then
+			return sendResponse(id, false, {
+				code = "invalid_params",
+				message = "params.parent_path must be a non-empty string",
+			})
+		end
+		local segments = splitPathSegments(parentPath)
+		for _, segment in ipairs(segments) do
+			if segment == "" then
+				return sendResponse(id, false, {
+					code = "invalid_params",
+					message = "params.parent_path contains an empty segment",
+				})
+			end
+		end
+		local ok, resolved = pcall(resolveGameSegments, segments)
+		if not ok then
+			log("create_ui resolve error: " .. tostring(resolved))
+			return sendResponse(id, false, {
+				code = "execution_failed",
+				message = tostring(resolved),
+			})
+		end
+		if not resolved then
+			return sendResponse(id, false, {
+				code = "not_found",
+				message = "parent not found at path: " .. parentPath,
+			})
+		end
+		parent = resolved
+	else
+		parent = DEFAULT_UI_PARENTS[uiType]
+	end
+
+	local gui = Instance.new(uiClass)
+	gui.Name = name
+	gui.Enabled = enabled
+	gui.ResetOnSpawn = resetOnSpawn
+
+	local okParent, parentErr = pcall(function()
+		gui.Parent = parent
+	end)
+
+	if not okParent then
+		log("create_ui parent error: " .. tostring(parentErr))
+		gui:Destroy()
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = tostring(parentErr),
+		})
+	end
+
+	log(string.format(
+		"created %s %s in %s", uiType, gui.Name, buildGamePath(parent)
+	))
+	return sendResponse(id, true, {
+		name = gui.Name,
+		type = uiType,
+		class = gui.ClassName,
+		parent_path = buildGamePath(parent),
+		path = buildGamePath(gui),
+		enabled = gui.Enabled,
+		resetOnSpawn = gui.ResetOnSpawn,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1397,6 +1519,7 @@ end
 -- Registered tool handlers (dispatch happens in handleRequest).
 registerTool("create_part", handleCreatePart)
 registerTool("create_script", handleCreateScript)
+registerTool("create_ui", handleCreateUI)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("inspect_hierarchy", handleInspectHierarchy)
 registerTool("find_instances", handleFindInstances)

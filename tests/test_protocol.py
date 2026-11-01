@@ -1194,6 +1194,85 @@ def scenario_create_script_failure():
             proc.proc.kill()
 
 
+def scenario_create_ui_success():
+    """--create-ui-once must wait for the plugin, send a create_ui
+    request with default parameters, accept a success response, and exit 0."""
+    proc = Proc("--create-ui-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "create_ui", req
+        assert req["payload"]["params"]["name"] == "RBXForgeUIScreen", req
+        assert req["payload"]["params"]["type"] == "ScreenGui", req
+        assert req["payload"]["params"]["parent_path"] == "StarterGui", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "name": "RBXForgeUIScreen",
+                    "type": "ScreenGui",
+                    "parent_path": "StarterGui",
+                    "path": "StarterGui/RBXForgeUIScreen",
+                    "enabled": True,
+                    "resetOnSpawn": False,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("create_ui OK"), proc._output()
+        print("OK  create_ui request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_create_ui_failure():
+    """A failed create_ui (plugin replies ok:false) must be reported and
+    yield a non-zero exit code."""
+    proc = Proc("--create-ui-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "create_ui", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {"code": "not_found", "message": "parent not found at path: StarterGui"},
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("create_ui FAILED"), proc._output()
+        assert proc.reader.contains("not_found"), proc._output()
+        print("OK  create_ui failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -1213,6 +1292,26 @@ def scenario_interactive_create_script_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes create_script (not 'unknown command')")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_create_ui_registered():
+    """The interactive REPL must recognize the 'create_ui' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"create_ui\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute create_ui")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes create_ui (not 'unknown command')")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -1751,6 +1850,63 @@ def scenario_create_script_validation():
     assert ok is True, ok
     assert rbx.requests == [("create_script", valid)], rbx.requests
     print("OK  create_script schema: required name + enum/defaults + validation")
+
+
+def scenario_create_ui_validation():
+    """create_ui must validate name/type/parent_path/enabled/visible against its
+    schema, apply the CLI defaults, and reject invalid arguments."""
+    mod = load_cli_module()
+    tool = mod.default_registry().get("create_ui")
+    valid = dict(mod.CREATE_UI_DEFAULT_PARAMS)
+
+    assert tool.input_schema["required"] == ["name"]
+    assert tool.input_schema["properties"]["type"]["enum"] == mod.UI_TYPES
+    assert mod.CREATE_UI_DEFAULT_PARAMS["parent_path"] == "StarterGui"
+
+    tool.validate(valid)
+    tool.validate({
+        "name": "HealthLabel",
+        "type": "TextLabel",
+        "parent_path": "StarterGui/MainScreen",
+        "text": "100 HP",
+        "text_color": "green",
+        "background_color": "black",
+        "visible": True,
+    })
+
+    invalid_cases = [
+        ("missing required property", {}),
+        ("empty name", {k: v if k != "name" else "" for k, v in valid.items()}),
+        ("name not a string", {k: v if k != "name" else 42 for k, v in valid.items()}),
+        ("unsupported type", {k: v if k != "type" else "ViewportFrame" for k, v in valid.items()}),
+        ("type case mismatch", {k: v if k != "type" else "screengui" for k, v in valid.items()}),
+        ("empty parent_path", {k: v if k != "parent_path" else "" for k, v in valid.items()}),
+        ("unsupported background color", {"name": "UI", "background_color": "neon_pink"}),
+        ("unsupported text color", {"name": "UI", "text_color": "rainbow"}),
+    ]
+    for label, bad_params in invalid_cases:
+        try:
+            tool.validate(bad_params)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("create_ui accepted invalid params: " + label)
+
+    # Invalid arguments are rejected before send.
+    rbx = FakeRBX({"ok": True, "result": {"name": "NeverSent"}})
+    for bad_params in ({"name": ""}, {"name": "X", "type": "BadType"}):
+        try:
+            mod.default_registry().execute(rbx, "create_ui", bad_params)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("create_ui sent invalid params: {0!r}".format(bad_params))
+    assert rbx.requests == [], rbx.requests
+
+    ok = mod.default_registry().execute(rbx, "create_ui", valid)
+    assert ok is True, ok
+    assert rbx.requests == [("create_ui", valid)], rbx.requests
+    print("OK  create_ui schema: required name + enum/defaults + validation")
 
 
 def scenario_modify_instance_validation():
@@ -2729,6 +2885,7 @@ def main():
     scenario_create_part_physics_validation()
     scenario_create_part_material_validation()
     scenario_create_script_validation()
+    scenario_create_ui_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()
     scenario_inspect_hierarchy_mock_response()
@@ -2750,6 +2907,8 @@ def main():
     scenario_create_part_failure()
     scenario_create_script_success()
     scenario_create_script_failure()
+    scenario_create_ui_success()
+    scenario_create_ui_failure()
     scenario_modify_instance_success_roundtrip()
     scenario_modify_instance_failure()
     scenario_insert_asset_validation()
@@ -2771,6 +2930,7 @@ def main():
     scenario_inspect_instance_not_found()
     scenario_interactive_create_part_registered()
     scenario_interactive_create_script_registered()
+    scenario_interactive_create_ui_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()
     scenario_repl_after_plugin_connect_pty()

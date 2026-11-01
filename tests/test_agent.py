@@ -2633,6 +2633,223 @@ def scenario_max_tool_calls_configurable():
     print("OK  per-request tool-call budget is configurable")
 
 
+def scenario_budget_enforced_on_every_loop_path():
+    """Regression: the tool-call budget must be enforced on every path that
+    continues the loop, not just the fall-through case. Build/edit orchestration
+    calls, repeated successful action tools, repeated failed actions, and the
+    read-only recent_build_context tool all `continue` back to the top of the
+    loop; before the fix they bypassed the single budget check at the bottom and
+    the Agent could keep executing tools indefinitely. Each case below proves
+    the Agent stops exactly at its budget, never issues another provider call,
+    and never executes another tool."""
+    mod = load_agent_module()
+    budget = mod.BUILD_MODE_MAX_TOOL_CALLS
+
+    def create_call(name):
+        return json.dumps({
+            "tool": "create_part",
+            "arguments": {
+                "name": name,
+                "position": {"x": 0, "y": 5, "z": 0},
+                "size": {"x": 4, "y": 4, "z": 4},
+                "color": "red",
+            },
+        })
+
+    def part_payload(name):
+        return {
+            "ok": True,
+            "result": {
+                "name": name,
+                "parent_path": "Workspace",
+                "path": "Workspace/" + name,
+                "position": {"x": 0, "y": 5, "z": 0},
+                "size": {"x": 4, "y": 4, "z": 4},
+                "color": "red",
+            },
+        }
+
+    build_call = json.dumps({"tool": "build", "arguments": {"description": "a study"}})
+
+    # (1) Repeated SUCCESSFUL actions in build mode. The model keeps creating
+    # parts forever; the loop must stop at the raised build budget instead of
+    # consuming the whole scripted response list.
+    provider = SequenceProvider([build_call] + [create_call("Block")] * 20)
+    rbx = BuildFakeRBX({"create_part": part_payload("Block")})
+    result = make_agent(provider, rbx=rbx).run("build something")
+    assert result.ok is False, result
+    assert result.error["code"] == "max_tool_calls", result
+    assert len(result.steps) == budget, len(result.steps)
+    assert len(provider.chat_calls) == budget, len(provider.chat_calls)
+    assert len([s for s in result.steps if s["tool"] == "create_part"]) == budget - 1, \
+        result.steps
+    assert len([r for r in rbx.requests if r[0] == "create_part"]) == budget - 1, \
+        rbx.requests
+    print("OK  budget bounds repeated successful build actions (no runaway loop)")
+
+    # (2) Repeated FAILED actions in edit mode. Each failure is recorded and the
+    # loop continues; the budget must still stop it.
+    edit_call = json.dumps({"tool": "edit_build", "arguments": {"description": "edit"}})
+    bad_delete = json.dumps({
+        "tool": "delete_instance",
+        "arguments": {"path": "Workspace/Victim"},
+    })
+    provider = SequenceProvider([edit_call] + [bad_delete] * 20)
+    rbx = BuildFakeRBX({})
+    result = make_agent(provider, rbx=rbx).run("remove the victim")
+    assert result.ok is False, result
+    assert result.error["code"] == "max_tool_calls", result
+    assert len(result.steps) == budget, len(result.steps)
+    assert len(provider.chat_calls) == budget, len(provider.chat_calls)
+    delete_steps = [s for s in result.steps if s["tool"] == "delete_instance"]
+    assert delete_steps and all(s["ok"] is False for s in delete_steps), result.steps
+    assert "edit step(s) failed" in result.error["message"], result.error
+    # The unsafe deletion was rejected before any request reached the connection.
+    assert rbx.requests == [], rbx.requests
+    print("OK  budget bounds repeated failed edit actions")
+
+    # (3) Read-only orchestration (recent_build_context) also continues the loop
+    # and must be bounded by the normal budget outside build/edit mode.
+    context_call = json.dumps({"tool": "recent_build_context", "arguments": {}})
+    provider = SequenceProvider([context_call] * 20)
+    rbx = MultiFakeRBX({})
+    result = make_agent(provider, rbx=rbx).run("show me the recent build context")
+    assert result.ok is False, result
+    assert result.error["code"] == "max_tool_calls", result
+    assert len(result.steps) == mod.MAX_TOOL_CALLS, len(result.steps)
+    assert len(provider.chat_calls) == mod.MAX_TOOL_CALLS, len(provider.chat_calls)
+    assert all(s["tool"] == "recent_build_context" for s in result.steps), result.steps
+    print("OK  budget bounds read-only orchestration loops")
+
+
+def scenario_partial_build_reported_on_budget_exhaustion():
+    """When the budget is exhausted mid-build, the failure message must report
+    the partial build accurately: which objects were created and how many build
+    steps failed. The model cannot sneak in an unbounded number of actions."""
+    mod = load_agent_module()
+    budget = mod.BUILD_MODE_MAX_TOOL_CALLS
+
+    def create_call(name):
+        return json.dumps({
+            "tool": "create_part",
+            "arguments": {
+                "name": name,
+                "position": {"x": 0, "y": 5, "z": 0},
+                "size": {"x": 4, "y": 4, "z": 4},
+                "color": "red",
+            },
+        })
+
+    def part_payload(name):
+        return {
+            "ok": True,
+            "result": {
+                "name": name,
+                "parent_path": "Workspace",
+                "path": "Workspace/" + name,
+                "position": {"x": 0, "y": 5, "z": 0},
+                "size": {"x": 4, "y": 4, "z": 4},
+                "color": "red",
+            },
+        }
+
+    build_call = json.dumps({"tool": "build", "arguments": {"description": "a shed"}})
+    # Two creates succeed, then every later create fails (BuildFakeRBX returns
+    # None for create_part once its per-tool list is exhausted).
+    provider = SequenceProvider(
+        [build_call, create_call("Wall1"), create_call("Wall2")]
+        + [create_call("Wall3")] * 20
+    )
+    rbx = BuildFakeRBX({}, per_tool_counts={
+        "create_part": [part_payload("Wall1"), part_payload("Wall2")],
+    })
+    result = make_agent(provider, rbx=rbx).run("build a shed")
+
+    assert result.ok is False, result
+    assert result.error["code"] == "max_tool_calls", result
+    assert len(result.steps) == budget, len(result.steps)
+    assert len(provider.chat_calls) == budget, len(provider.chat_calls)
+    message = result.error["message"]
+    # Partial success is reported by name, and failures are counted.
+    assert "Wall1" in message and "Wall2" in message, message
+    assert "{0} build step(s) failed".format(budget - 3) in message, message
+    assert "budget exhausted" in message, message
+    # The successful creates are recorded, the failed ones are not.
+    ok_paths = [s for s in result.steps if s["tool"] == "create_part" and s["ok"]]
+    assert len(ok_paths) == 2, result.steps
+    print("OK  partial build reported accurately on budget exhaustion")
+
+
+def scenario_verification_followup_respects_budget():
+    """A successful modify_instance permits exactly one optional inspect_instance
+    verification step, and that verification counts against the budget. With a
+    budget of one the Agent must stop after the modification and must NOT run
+    the follow-up inspection; with room for it, verification still runs."""
+    mod = load_agent_module()
+
+    def modify_payload(path, changed):
+        return {
+            "ok": True,
+            "result": {"path": path, "className": "Part", "changed": changed},
+        }
+
+    def inspect_ok(name, path):
+        return {
+            "ok": True,
+            "result": {
+                "name": name,
+                "className": "Part",
+                "path": path,
+                "parent_path": "Workspace",
+                "properties": {"Color": "blue"},
+            },
+        }
+
+    modify = json.dumps({
+        "tool": "modify_instance",
+        "arguments": {"path": "Workspace/Part", "properties": {"color": "blue"}},
+    })
+    verify = json.dumps({
+        "tool": "inspect_instance",
+        "arguments": {"path": "Workspace/Part"},
+    })
+
+    # Budget of one: the modification exhausts it, so the verification call is
+    # never executed and the result is a clear budget failure.
+    provider = SequenceProvider([modify, verify])
+    rbx = BuildFakeRBX({}, per_tool_counts={
+        "modify_instance": [modify_payload("Workspace/Part", ["color"])],
+    })
+    agent = make_agent(provider, rbx=rbx)
+    agent.max_tool_calls = 1
+    result = agent.run("paint the part blue")
+    assert result.ok is False, result
+    assert result.error["code"] == "max_tool_calls", result
+    assert [s["tool"] for s in result.steps] == ["modify_instance"], result.steps
+    assert len(provider.chat_calls) == 1, len(provider.chat_calls)
+    assert rbx.requests == [
+        ("modify_instance", {"path": "Workspace/Part", "properties": {"color": "blue"}})
+    ], rbx.requests
+    print("OK  verification follow-up is skipped when the budget is exhausted")
+
+    # Budget of two: the same modification plus its verification both run and
+    # the request succeeds as before.
+    provider = SequenceProvider([modify, verify, json.dumps({"message": "Painted."})])
+    rbx = BuildFakeRBX(
+        {},
+        per_tool_counts={"modify_instance": [modify_payload("Workspace/Part", ["color"])]},
+        verify_map={"Workspace/Part": inspect_ok("Part", "Workspace/Part")},
+    )
+    agent = make_agent(provider, rbx=rbx)
+    agent.max_tool_calls = 2
+    result = agent.run("paint the part blue")
+    assert result.ok is True, result
+    assert [s["tool"] for s in result.steps] == ["modify_instance", "inspect_instance"], \
+        result.steps
+    assert len(provider.chat_calls) == 2, len(provider.chat_calls)
+    print("OK  verification follow-up still runs when the budget allows it")
+
+
 def scenario_unknown_tool_in_multistep():
     """An unknown tool called mid-loop is rejected safely before any request is
     sent, and the loop stops instead of guessing."""
@@ -2765,6 +2982,9 @@ def main():
     scenario_multistep_final_message_without_tools()
     scenario_max_tool_calls_enforced()
     scenario_max_tool_calls_configurable()
+    scenario_budget_enforced_on_every_loop_path()
+    scenario_partial_build_reported_on_budget_exhaustion()
+    scenario_verification_followup_respects_budget()
     scenario_unknown_tool_in_multistep()
     scenario_invalid_arguments_mid_loop()
     scenario_provider_error_mid_loop()

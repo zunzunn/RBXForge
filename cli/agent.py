@@ -999,6 +999,50 @@ class Agent:
             return "Edited {0}: {1}.".format(edit_description, action)
         return "Edited {0}.".format(action)
 
+    def _budget_exhausted_message(
+        self,
+        effective_max_tool_calls,
+        build_mode=False,
+        build_plan=None,
+        build_paths=None,
+        build_failures=None,
+        edit_mode=False,
+        edit_description="",
+        edit_modified_paths=None,
+        edit_created_paths=None,
+        edit_deleted_paths=None,
+        edit_failures=None,
+    ):
+        """Phase 6B/8A/8D: user-facing explanation for budget exhaustion.
+
+        The message always names the configured budget, then - for build or
+        edit orchestration - summarizes what was actually accomplished and how
+        many steps failed, so a partially completed build/edit is reported
+        accurately instead of as a bare error.
+        """
+        message = (
+            "tool call budget exhausted after {0} call(s) without completing "
+            "the task".format(effective_max_tool_calls)
+        )
+        if build_mode:
+            message += ". " + self._build_summary(build_plan, build_paths or [])
+            if build_failures:
+                message += " {0} build step(s) failed.".format(
+                    len(build_failures)
+                )
+        elif edit_mode:
+            message += ". " + self._edit_summary(
+                edit_description,
+                edit_modified_paths or [],
+                edit_created_paths or [],
+                edit_deleted_paths or [],
+            )
+            if edit_failures:
+                message += " {0} edit step(s) failed.".format(
+                    len(edit_failures)
+                )
+        return message
+
     def run(self, prompt, **chat_options):
         """Run ``prompt`` through the bounded multi-step loop.
 
@@ -1066,6 +1110,40 @@ class Agent:
         effective_max_tool_calls = self.max_tool_calls
 
         while True:
+            # -- budget ------------------------------------------------------ #
+            # Phase 6B/8A/8D: enforce the per-request tool-call budget at the
+            # top of every iteration, before the provider is called and before
+            # any tool executes. Every continuation path in this loop - build
+            # and edit orchestration (build/plan_build/edit_build/
+            # recent_build_context), successful action tools, failed action
+            # tools, and the optional post-action verification step - returns
+            # here via `continue`, so this single check guarantees none of them
+            # can bypass the budget. Once the effective budget is reached the
+            # loop stops immediately, never executes another tool, and reports
+            # what succeeded and failed so far.
+            if issued >= effective_max_tool_calls:
+                return AgentResult(
+                    ok=False,
+                    provider_text=last_text,
+                    steps=steps,
+                    error={
+                        "code": "max_tool_calls",
+                        "message": self._budget_exhausted_message(
+                            effective_max_tool_calls,
+                            build_mode=build_mode,
+                            build_plan=build_plan,
+                            build_paths=build_paths,
+                            build_failures=build_failures,
+                            edit_mode=edit_mode,
+                            edit_description=edit_description,
+                            edit_modified_paths=edit_modified_paths,
+                            edit_created_paths=edit_created_paths,
+                            edit_deleted_paths=edit_deleted_paths,
+                            edit_failures=edit_failures,
+                        ),
+                    },
+                )
+
             # -- model ------------------------------------------------------- #
             call_options = dict(chat_options)
             # Tool-capable providers (Groq, for GPT-OSS compatibility) receive
@@ -1674,9 +1752,18 @@ class Agent:
                     steps=steps,
                     error={
                         "code": "max_tool_calls",
-                        "message": "tool call budget exhausted after {0} call(s) "
-                        "without completing the task".format(
-                            effective_max_tool_calls
+                        "message": self._budget_exhausted_message(
+                            effective_max_tool_calls,
+                            build_mode=build_mode,
+                            build_plan=build_plan,
+                            build_paths=build_paths,
+                            build_failures=build_failures,
+                            edit_mode=edit_mode,
+                            edit_description=edit_description,
+                            edit_modified_paths=edit_modified_paths,
+                            edit_created_paths=edit_created_paths,
+                            edit_deleted_paths=edit_deleted_paths,
+                            edit_failures=edit_failures,
                         ),
                     },
                 )

@@ -2006,6 +2006,7 @@ PLAN_BUILD_SCHEMA = {
 PLAN_ALLOWED_TOOLS = frozenset({
     "create_part",
     "create_script",
+    "create_ui",
     "insert_asset",
     "modify_instance",
     "inspect_instance",

@@ -745,6 +745,10 @@ CREATE_UI_SCHEMA = {
         "visible": {"type": "boolean", "default": True},
         # Text string for TextLabel, TextButton, TextBox.
         "text": {"type": "string"},
+        # Background color for GuiObjects using the standard color palette.
+        "background_color": {"type": "string", "enum": CREATE_PART_COLORS},
+        # Text color for text-bearing GuiObjects using the standard color palette.
+        "text_color": {"type": "string", "enum": CREATE_PART_COLORS},
     },
     "required": ["name"],
 }

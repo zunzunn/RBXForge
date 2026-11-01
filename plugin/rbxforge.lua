@@ -1494,8 +1494,22 @@ local function handleCreateUI(id, params)
 			visible = true
 		end
 		gui.Visible = visible
-		if (gui:IsA("TextLabel") or gui:IsA("TextButton") or gui:IsA("TextBox")) and params.text ~= nil then
-			gui.Text = tostring(params.text)
+		if params.background_color ~= nil then
+			local bgColor = PART_COLORS[params.background_color]
+			if bgColor then
+				gui.BackgroundColor3 = bgColor
+			end
+		end
+		if (gui:IsA("TextLabel") or gui:IsA("TextButton") or gui:IsA("TextBox")) then
+			if params.text ~= nil then
+				gui.Text = tostring(params.text)
+			end
+			if params.text_color ~= nil then
+				local txtColor = PART_COLORS[params.text_color]
+				if txtColor then
+					gui.TextColor3 = txtColor
+				end
+			end
 		end
 	end
 
@@ -1527,8 +1541,14 @@ local function handleCreateUI(id, params)
 		responsePayload.resetOnSpawn = gui.ResetOnSpawn
 	elseif gui:IsA("GuiObject") then
 		responsePayload.visible = gui.Visible
+		if params.background_color ~= nil then
+			responsePayload.background_color = params.background_color
+		end
 		if gui:IsA("TextLabel") or gui:IsA("TextButton") or gui:IsA("TextBox") then
 			responsePayload.text = gui.Text
+			if params.text_color ~= nil then
+				responsePayload.text_color = params.text_color
+			end
 		end
 	end
 	return sendResponse(id, true, responsePayload)

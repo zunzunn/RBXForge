@@ -683,12 +683,17 @@ local DEFAULT_SCRIPT_PARENTS = {
 -- UI types supported by create_ui (Phase 5D) mapped to their Instance class.
 local UI_CLASSES = {
 	ScreenGui = "ScreenGui",
+	Frame = "Frame",
+	TextLabel = "TextLabel",
+	TextButton = "TextButton",
+	ImageLabel = "ImageLabel",
+	TextBox = "TextBox",
 }
 
 -- Per-type default containers used when `parent_path` is omitted. These are
 -- the conventional homes for each UI type in a fresh Roblox place.
 local DEFAULT_UI_PARENTS = {
-	ScreenGui = game.CoreGui,
+	ScreenGui = game.StarterGui,
 }
 
 local function handleCreateScript(id, params)
@@ -1472,12 +1477,27 @@ local function handleCreateUI(id, params)
 		parent = resolved
 	else
 		parent = DEFAULT_UI_PARENTS[uiType]
+		if not parent then
+			local starterGui = game.StarterGui
+			parent = starterGui and starterGui:FindFirstChildWhichIsA("ScreenGui") or starterGui
+		end
 	end
 
 	local gui = Instance.new(uiClass)
 	gui.Name = name
-	gui.Enabled = enabled
-	gui.ResetOnSpawn = resetOnSpawn
+	if gui:IsA("LayerCollector") then
+		gui.Enabled = enabled
+		gui.ResetOnSpawn = resetOnSpawn
+	elseif gui:IsA("GuiObject") then
+		local visible = params.visible
+		if visible == nil then
+			visible = true
+		end
+		gui.Visible = visible
+		if (gui:IsA("TextLabel") or gui:IsA("TextButton") or gui:IsA("TextBox")) and params.text ~= nil then
+			gui.Text = tostring(params.text)
+		end
+	end
 
 	local okParent, parentErr = pcall(function()
 		gui.Parent = parent
@@ -1495,15 +1515,23 @@ local function handleCreateUI(id, params)
 	log(string.format(
 		"created %s %s in %s", uiType, gui.Name, buildGamePath(parent)
 	))
-	return sendResponse(id, true, {
+	local responsePayload = {
 		name = gui.Name,
 		type = uiType,
 		class = gui.ClassName,
 		parent_path = buildGamePath(parent),
 		path = buildGamePath(gui),
-		enabled = gui.Enabled,
-		resetOnSpawn = gui.ResetOnSpawn,
-	})
+	}
+	if gui:IsA("LayerCollector") then
+		responsePayload.enabled = gui.Enabled
+		responsePayload.resetOnSpawn = gui.ResetOnSpawn
+	elseif gui:IsA("GuiObject") then
+		responsePayload.visible = gui.Visible
+		if gui:IsA("TextLabel") or gui:IsA("TextButton") or gui:IsA("TextBox") then
+			responsePayload.text = gui.Text
+		end
+	end
+	return sendResponse(id, true, responsePayload)
 end
 
 -- Registered tool handlers (dispatch happens in handleRequest).

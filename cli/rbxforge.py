@@ -716,7 +716,14 @@ CREATE_SCRIPT_DEFAULT_PARAMS = {
 }
 
 # UI types supported by the create_ui tool (Phase 5D).
-UI_TYPES = ["ScreenGui"]
+UI_TYPES = [
+    "ScreenGui",
+    "Frame",
+    "TextLabel",
+    "TextButton",
+    "ImageLabel",
+    "TextBox",
+]
 
 # Single source of truth for the create_ui schema (Phase 5D). The CLI validates
 # this list first and the plugin validates it again; the model-facing schema
@@ -726,13 +733,18 @@ CREATE_UI_SCHEMA = {
     "properties": {
         "name": {"type": "string", "min_length": 1},
         "type": {"type": "string", "enum": UI_TYPES, "default": "ScreenGui"},
-        # Optional game-rooted parent path (e.g. "CoreGui"). When omitted the
-        # plugin uses the default: game.CoreGui.
+        # Optional game-rooted parent path (e.g. "StarterGui" or
+        # "StarterGui/MainScreen"). When omitted, ScreenGui defaults to
+        # game.StarterGui.
         "parent_path": {"type": "string", "min_length": 1},
-        # Visible state of the GUI.
+        # Visible state of the ScreenGui.
         "enabled": {"type": "boolean", "default": True},
-        # Whether the GUI resets when the player respawns.
+        # Whether the GUI resets when the player respawns (ScreenGui only).
         "resetOnSpawn": {"type": "boolean", "default": False},
+        # Visibility state for GuiObjects (Frame, TextLabel, etc.).
+        "visible": {"type": "boolean", "default": True},
+        # Text string for TextLabel, TextButton, TextBox.
+        "text": {"type": "string"},
     },
     "required": ["name"],
 }
@@ -740,7 +752,7 @@ CREATE_UI_SCHEMA = {
 CREATE_UI_DEFAULT_PARAMS = {
     "name": "RBXForgeUIScreen",
     "type": "ScreenGui",
-    "parent_path": "CoreGui",
+    "parent_path": "StarterGui",
     "enabled": True,
     "resetOnSpawn": False,
 }

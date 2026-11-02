@@ -209,6 +209,8 @@ ACTION_TOOLS = frozenset(
         "create_part",
         "create_script",
         "create_ui",
+        "create_folder",
+        "create_model",
         "modify_instance",
         "insert_asset",
         "delete_instance",
@@ -497,7 +499,7 @@ def build_system_prompt(registry):
         "garage next to the house'). Call build first with a clear description "
         "and optional reference_path, then submit a structured plan with "
         "plan_build (Phase 8B): list up to 5 explicit steps using only "
-        "create_part, create_script, create_ui, insert_asset, modify_instance, or scene "
+        "create_part, create_script, create_ui, create_folder, create_model, insert_asset, modify_instance, or scene "
         "inspection tools. Inspect the scene if the position depends on "
         "existing objects, then execute the planned steps. Action tools do not "
         "end the loop in build mode. When you are done send a final report in "
@@ -543,7 +545,7 @@ def build_system_prompt(registry):
         "final report in plain language describing exactly what changed; the system "
         "will verify every modified, added, and removed path and fail the edit if "
         "any step failed.\n"
-        "- create_part, create_script, and create_ui change the project; once a change tool reports "
+        "- create_part, create_script, create_ui, create_folder, and create_model change the project; once a change tool reports "
         "success, the model may call inspect_instance exactly once to verify the "
         "result if the target can be resolved and verification is useful; "
         "verification is skipped when the tool result already provides sufficient "
@@ -903,8 +905,8 @@ class Agent:
             for key in ("position", "placement"):
                 if key in result:
                     entry[key] = result[key]
-        elif tool_name in ("create_script", "create_ui"):
-            entry["type"] = result.get("type")
+        elif tool_name in ("create_script", "create_ui", "create_folder", "create_model"):
+            entry["type"] = result.get("type") or result.get("class")
             entry["parent_path"] = result.get("parent_path")
         return entry
 
@@ -1704,13 +1706,14 @@ class Agent:
                 # useful; verification is skipped when the tool result already
                 # provides sufficient information.
                 # modify_instance always permits verification; create_part,
-                # create_script, and create_ui only permit it when the model
-                # has previously called an inspection tool to gather project context.
+                # create_script, create_ui, create_folder, and create_model only
+                # permit it when the model has previously called an inspection
+                # tool to gather project context.
                 if pending_verify is None:
                     if call.name == "modify_instance":
                         pending_verify = {"call": call, "output": output}
                     elif (
-                        call.name in ("create_part", "create_script", "create_ui")
+                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model")
                         and inspection_called
                     ):
                         pending_verify = {"call": call, "output": output}

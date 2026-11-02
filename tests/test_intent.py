@@ -237,6 +237,28 @@ def scenario_ui_intent():
     print("OK  UI intent decomposes into create_ui steps")
 
 
+def scenario_folder_and_model_intent():
+    """Folder and model requests decompose into create_folder and create_model actions."""
+    output_folder = intent.decompose_intent("create a folder named Props", {})
+    res_folder = output_folder["result"]
+    assert res_folder["action"] == "build", res_folder
+    actions_folder = res_folder["required_actions"]
+    assert len(actions_folder) == 1, actions_folder
+    assert actions_folder[0]["tool"] == "create_folder", actions_folder
+    assert actions_folder[0]["arguments"]["name"] == "Props", actions_folder
+
+    output_model = intent.decompose_intent("create a model called CastleModel", {})
+    res_model = output_model["result"]
+    assert res_model["action"] == "build", res_model
+    actions_model = res_model["required_actions"]
+    assert len(actions_model) == 1, actions_model
+    assert actions_model[0]["tool"] == "create_model", actions_model
+    assert actions_model[0]["arguments"]["name"] == "CastleModel", actions_model
+    assert res_folder["unsupported_capabilities"] == []
+    assert res_model["unsupported_capabilities"] == []
+    print("OK  folder and model intents decompose into create_folder and create_model steps")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -245,6 +267,7 @@ def main():
     scenario_multi_object_goals()
     scenario_unsupported_request()
     scenario_ui_intent()
+    scenario_folder_and_model_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

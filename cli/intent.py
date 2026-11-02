@@ -274,6 +274,11 @@ def _extract_target(tokens):
     for kw in ui_keywords:
         if kw in tokens:
             return "ui"
+    # Then check folder and model keywords
+    if "folder" in tokens or "folders" in tokens:
+        return "folder"
+    if "model" in tokens or "models" in tokens:
+        return "model"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -598,6 +603,68 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["every created ui element exists"],
                 "unsupported_capabilities": [],
                 "note": "Ready to build UI using create_ui steps.",
+            },
+        }
+
+    if target == "folder":
+        folder_name = "Props"
+        m = re.search(r"(?:named|called)\s+([A-Za-z0-9_]+)", request, re.IGNORECASE)
+        if m:
+            folder_name = m.group(1)
+        actions = [
+            {
+                "tool": "create_folder",
+                "arguments": {
+                    "name": folder_name,
+                    "parent_path": "Workspace",
+                },
+                "reason": "Folder container for organizing instances",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "build",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": ["Workspace container"],
+                "verification_criteria": ["created folder exists at target path"],
+                "unsupported_capabilities": [],
+                "note": "Ready to create folder using create_folder step.",
+            },
+        }
+
+    if target == "model":
+        model_name = "PropModel"
+        m = re.search(r"(?:named|called)\s+([A-Za-z0-9_]+)", request, re.IGNORECASE)
+        if m:
+            model_name = m.group(1)
+        actions = [
+            {
+                "tool": "create_model",
+                "arguments": {
+                    "name": model_name,
+                    "parent_path": "Workspace",
+                },
+                "reason": "Model container for grouping parts",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "build",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": ["Workspace container"],
+                "verification_criteria": ["created model exists at target path"],
+                "unsupported_capabilities": [],
+                "note": "Ready to create model using create_model step.",
             },
         }
 

@@ -180,8 +180,8 @@ def scenario_tool_definitions_sent_to_ai():
 
     defs = agent.tool_definitions()
     names = [entry["name"] for entry in defs]
-    assert names == ["analyze_scene", "asset_search", "build", "create_part",
-                     "create_script", "create_ui", "decompose_intent", "delete_instance",
+    assert names == ["analyze_scene", "asset_search", "build", "create_folder", "create_model",
+                     "create_part", "create_script", "create_ui", "decompose_intent", "delete_instance",
                      "edit_build", "find_instances", "insert_asset",
                      "inspect_hierarchy", "inspect_instance", "modify_instance",
                      "plan_build", "plan_scene", "recent_build_context", "recommend_assets"], names
@@ -1838,10 +1838,10 @@ def scenario_groq_compat_agent_passes_tools():
 
     chat_options = provider.chat_calls[0][1]
     tools = chat_options.get("tools")
-    assert isinstance(tools, list) and len(tools) == 18, tools
+    assert isinstance(tools, list) and len(tools) == 20, tools
     names = [tool["name"] for tool in tools]
-    assert names == ["analyze_scene", "asset_search", "build", "create_part",
-                     "create_script", "create_ui", "decompose_intent", "delete_instance",
+    assert names == ["analyze_scene", "asset_search", "build", "create_folder", "create_model",
+                     "create_part", "create_script", "create_ui", "decompose_intent", "delete_instance",
                      "edit_build", "find_instances", "insert_asset",
                      "inspect_hierarchy", "inspect_instance", "modify_instance",
                      "plan_build", "plan_scene", "recent_build_context", "recommend_assets"], names

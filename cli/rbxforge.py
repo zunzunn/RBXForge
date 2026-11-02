@@ -841,6 +841,107 @@ def create_ui_tool():
     )
 
 
+# Folder creation schema (Phase 5E).
+CREATE_FOLDER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "min_length": 1},
+        "parent_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+    },
+    "required": ["name"],
+}
+
+CREATE_FOLDER_DEFAULT_PARAMS = {
+    "name": "RBXForgeFolder",
+    "parent_path": "Workspace",
+}
+
+
+def create_folder_tool():
+    """Build the create_folder tool (Phase 5E).
+
+    Creates a Folder instance in the project via the plugin, placed at
+    parent_path (game-rooted, defaults to Workspace).
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("create_folder", params, timeout)
+        if response is None:
+            rbx.log("create_folder failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("create_folder OK: created {0} at {1}".format(
+                result.get("name"), result.get("path", "?"),
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("create_folder FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "create_folder",
+        "Create a Folder in the project for organizing instances. parent_path is "
+        "optional and game-rooted (e.g. 'Workspace' or 'ReplicatedStorage'); "
+        "when omitted it defaults to Workspace.",
+        CREATE_FOLDER_SCHEMA,
+        run,
+    )
+
+
+# Model creation schema (Phase 5E).
+CREATE_MODEL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "min_length": 1},
+        "parent_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "primary_part_path": {"type": "string", "min_length": 1},
+    },
+    "required": ["name"],
+}
+
+CREATE_MODEL_DEFAULT_PARAMS = {
+    "name": "RBXForgeModel",
+    "parent_path": "Workspace",
+}
+
+
+def create_model_tool():
+    """Build the create_model tool (Phase 5E).
+
+    Creates a Model instance in the project via the plugin, placed at
+    parent_path (game-rooted, defaults to Workspace).
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("create_model", params, timeout)
+        if response is None:
+            rbx.log("create_model failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("create_model OK: created {0} at {1}".format(
+                result.get("name"), result.get("path", "?"),
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("create_model FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "create_model",
+        "Create a Model in the project to group parts and assemblies. parent_path is "
+        "optional and game-rooted (default Workspace). primary_part_path is optional "
+        "and names a child BasePart to assign as model.PrimaryPart.",
+        CREATE_MODEL_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2007,6 +2108,8 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "create_part",
     "create_script",
     "create_ui",
+    "create_folder",
+    "create_model",
     "insert_asset",
     "modify_instance",
     "inspect_instance",
@@ -2252,6 +2355,8 @@ def default_registry():
     registry.register(create_part_tool())
     registry.register(create_script_tool())
     registry.register(create_ui_tool())
+    registry.register(create_folder_tool())
+    registry.register(create_model_tool())
     registry.register(modify_instance_tool())
     registry.register(inspect_hierarchy_tool())
     registry.register(find_instances_tool())
@@ -2925,6 +3030,24 @@ class RBXForge:
             params = CREATE_UI_DEFAULT_PARAMS
         return self.execute_tool("create_ui", params, timeout)
 
+    def create_folder(self, params=None, timeout=10.0):
+        """Create a Folder in Studio via the registered create_folder tool.
+
+        ``params`` defaults to the fixed test parameters when omitted.
+        """
+        if params is None:
+            params = CREATE_FOLDER_DEFAULT_PARAMS
+        return self.execute_tool("create_folder", params, timeout)
+
+    def create_model(self, params=None, timeout=10.0):
+        """Create a Model in Studio via the registered create_model tool.
+
+        ``params`` defaults to the fixed test parameters when omitted.
+        """
+        if params is None:
+            params = CREATE_MODEL_DEFAULT_PARAMS
+        return self.execute_tool("create_model", params, timeout)
+
     def modify_instance(self, path, properties, timeout=10.0):
         """Modify an instance's allowlisted properties in Studio via the
         registered modify_instance tool.
@@ -3151,6 +3274,18 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["name"] = after
             rbx.create_ui(params)
+        elif command == "create_folder":
+            after = line.strip()[len(command):].strip()
+            params = dict(CREATE_FOLDER_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                params["name"] = after
+            rbx.create_folder(params)
+        elif command == "create_model":
+            after = line.strip()[len(command):].strip()
+            params = dict(CREATE_MODEL_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                params["name"] = after
+            rbx.create_model(params)
         elif command == "modify_instance":
             after = line.strip()[len(command):].strip()
             brace = after.find("{")
@@ -3278,7 +3413,13 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("                ServerScriptService; optional name overrides the default)")
             print("  create_ui [name]")
             print("              - run the create_ui tool (creates a ScreenGui in")
-            print("                CoreGui; optional name overrides the default)")
+            print("                StarterGui; optional name overrides the default)")
+            print("  create_folder [name]")
+            print("              - run the create_folder tool (creates a Folder in")
+            print("                Workspace; optional name overrides the default)")
+            print("  create_model [name]")
+            print("              - run the create_model tool (creates a Model in")
+            print("                Workspace; optional name overrides the default)")
             print("  modify_instance <path> <json>")
             print("              - run the modify_instance tool (changes allowlisted")
             print("                properties on one instance, e.g.")
@@ -3396,6 +3537,14 @@ def main(argv=None):
     parser.add_argument(
         "--create-ui-once", action="store_true",
         help="wait for the plugin to connect, create one ScreenGui, report, then exit",
+    )
+    parser.add_argument(
+        "--create-folder-once", action="store_true",
+        help="wait for the plugin to connect, create one Folder, report, then exit",
+    )
+    parser.add_argument(
+        "--create-model-once", action="store_true",
+        help="wait for the plugin to connect, create one Model, report, then exit",
     )
     parser.add_argument(
         "--goal", default=None,
@@ -3548,6 +3697,14 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.create_ui(timeout=args.request_timeout) else 4
+        if args.create_folder_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.create_folder(timeout=args.request_timeout) else 4
+        if args.create_model_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.create_model(timeout=args.request_timeout) else 4
         if args.modify_instance_once:
             if not args.path:
                 rbx.error("--modify-instance-once requires --path <path>")

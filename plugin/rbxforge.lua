@@ -1554,6 +1554,160 @@ local function handleCreateUI(id, params)
 	return sendResponse(id, true, responsePayload)
 end
 
+local function handleCreateFolder(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty string",
+		})
+	end
+
+	local parentPath = params.parent_path
+	local parent
+	if parentPath ~= nil then
+		if type(parentPath) ~= "string" or parentPath == "" then
+			return sendResponse(id, false, {
+				code = "invalid_params",
+				message = "params.parent_path must be a non-empty string",
+			})
+		end
+		local segments = splitPathSegments(parentPath)
+		for _, segment in ipairs(segments) do
+			if segment == "" then
+				return sendResponse(id, false, {
+					code = "invalid_params",
+					message = "params.parent_path contains an empty segment",
+				})
+			end
+		end
+		local ok, resolved = pcall(resolveGameSegments, segments)
+		if not ok then
+			log("create_folder resolve error: " .. tostring(resolved))
+			return sendResponse(id, false, {
+				code = "execution_failed",
+				message = tostring(resolved),
+			})
+		end
+		if not resolved then
+			return sendResponse(id, false, {
+				code = "not_found",
+				message = "parent not found at path: " .. parentPath,
+			})
+		end
+		parent = resolved
+	else
+		parent = game.Workspace
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = name
+
+	local okParent, parentErr = pcall(function()
+		folder.Parent = parent
+	end)
+
+	if not okParent then
+		log("create_folder parent error: " .. tostring(parentErr))
+		folder:Destroy()
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = tostring(parentErr),
+		})
+	end
+
+	log(string.format("created Folder %s in %s", folder.Name, buildGamePath(parent)))
+	return sendResponse(id, true, {
+		name = folder.Name,
+		class = "Folder",
+		parent_path = buildGamePath(parent),
+		path = buildGamePath(folder),
+	})
+end
+
+local function handleCreateModel(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty string",
+		})
+	end
+
+	local parentPath = params.parent_path
+	local parent
+	if parentPath ~= nil then
+		if type(parentPath) ~= "string" or parentPath == "" then
+			return sendResponse(id, false, {
+				code = "invalid_params",
+				message = "params.parent_path must be a non-empty string",
+			})
+		end
+		local segments = splitPathSegments(parentPath)
+		for _, segment in ipairs(segments) do
+			if segment == "" then
+				return sendResponse(id, false, {
+					code = "invalid_params",
+					message = "params.parent_path contains an empty segment",
+				})
+			end
+		end
+		local ok, resolved = pcall(resolveGameSegments, segments)
+		if not ok then
+			log("create_model resolve error: " .. tostring(resolved))
+			return sendResponse(id, false, {
+				code = "execution_failed",
+				message = tostring(resolved),
+			})
+		end
+		if not resolved then
+			return sendResponse(id, false, {
+				code = "not_found",
+				message = "parent not found at path: " .. parentPath,
+			})
+		end
+		parent = resolved
+	else
+		parent = game.Workspace
+	end
+
+	local model = Instance.new("Model")
+	model.Name = name
+
+	local okParent, parentErr = pcall(function()
+		model.Parent = parent
+	end)
+
+	if not okParent then
+		log("create_model parent error: " .. tostring(parentErr))
+		model:Destroy()
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = tostring(parentErr),
+		})
+	end
+
+	local primaryPartPath = params.primary_part_path
+	if primaryPartPath ~= nil and type(primaryPartPath) == "string" and primaryPartPath ~= "" then
+		local segs = splitPathSegments(primaryPartPath)
+		local okP, resolvedP = pcall(resolveGameSegments, segs)
+		if okP and resolvedP and resolvedP:IsA("BasePart") then
+			model.PrimaryPart = resolvedP
+		end
+	end
+
+	log(string.format("created Model %s in %s", model.Name, buildGamePath(parent)))
+	return sendResponse(id, true, {
+		name = model.Name,
+		class = "Model",
+		parent_path = buildGamePath(parent),
+		path = buildGamePath(model),
+		primary_part = model.PrimaryPart and buildGamePath(model.PrimaryPart) or nil,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1568,6 +1722,8 @@ end
 registerTool("create_part", handleCreatePart)
 registerTool("create_script", handleCreateScript)
 registerTool("create_ui", handleCreateUI)
+registerTool("create_folder", handleCreateFolder)
+registerTool("create_model", handleCreateModel)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("inspect_hierarchy", handleInspectHierarchy)
 registerTool("find_instances", handleFindInstances)

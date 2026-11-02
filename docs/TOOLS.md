@@ -1,7 +1,7 @@
 # RBXForge — Tool System
 
-> **Status:** Eighteen tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
-> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_script in Phase 6A,
+> **Status:** Twenty tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
@@ -719,6 +719,27 @@ Each tool is described conceptually by:
   `text` (optional string for text-bearing elements), `background_color` (optional color name from the
   standard palette), `text_color` (optional color name). Result: `{ name, type, class, parent_path, path, ... }`.
   The CLI validates schema, and the plugin instantiates and parents the element in Roblox Studio.
+
+### create_folder
+
+- **Purpose:** Create a Folder in the project for organizing instances.
+- **Inputs (conceptual):** Folder name and optional parent path.
+- **Expected output:** Success/failure plus the created folder's path and metadata.
+- **Why the agent might use it:** "create a folder named Props", organizing parts and models into clean hierarchies.
+- **Implemented (Phase 5E):** `name` (required non-empty string), `parent_path` (optional game-rooted
+  path, e.g. `"Workspace"`, `"ReplicatedStorage"`; defaults to `"Workspace"`). Result: `{ name, class: "Folder", parent_path, path }`.
+  The CLI validates schema, and the plugin instantiates and parents the Folder in Studio.
+
+### create_model
+
+- **Purpose:** Create a Model in the project for grouping parts.
+- **Inputs (conceptual):** Model name, optional parent path, and optional PrimaryPart path.
+- **Expected output:** Success/failure plus the created model's path and metadata.
+- **Why the agent might use it:** "create a model called CastleModel", grouping building components.
+- **Implemented (Phase 5E):** `name` (required non-empty string), `parent_path` (optional game-rooted
+  path, e.g. `"Workspace"`; defaults to `"Workspace"`), `primary_part_path` (optional path to a BasePart
+  within the model hierarchy to assign as `PrimaryPart`). Result: `{ name, class: "Model", parent_path, path, primary_part }`.
+  The CLI validates schema, and the plugin instantiates the Model, resolves the optional PrimaryPart, and parents it in Studio.
 
 ### run_luau
 

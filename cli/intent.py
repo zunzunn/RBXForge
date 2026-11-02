@@ -71,7 +71,7 @@ _STYLE_MAP = {
 # are flagged as unsupported instead of being silently ignored.
 _UNSUPPORTED_TERMS = {
     "particle", "particles", "terrain", "lighting", "skybox", "animation",
-    "animations", "rig", "rigging", "mesh", "ui", "gui", "screen", "shirt",
+    "animations", "rig", "rigging", "mesh", "shirt",
     "pants", "decal", "texture", "textures", "paint", "painting",
 }
 
@@ -269,6 +269,11 @@ def _extract_target(tokens):
         return "tower"
     if "bridges" in tokens:
         return "bridge"
+    # Then check UI keywords
+    ui_keywords = {"ui", "gui", "hud", "screen", "screengui"}
+    for kw in ui_keywords:
+        if kw in tokens:
+            return "ui"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -554,6 +559,47 @@ def decompose_intent(request, scene_summary=None):
     # If the target is a marketplace asset keyword, handle via insert_asset instead.
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     is_asset_target = target in asset_keywords
+
+    if target == "ui":
+        ui_name = "GameUI"
+        actions = [
+            {
+                "tool": "create_ui",
+                "arguments": {
+                    "name": ui_name,
+                    "type": "ScreenGui",
+                    "parent_path": "StarterGui",
+                    "enabled": True,
+                },
+                "reason": "Root ScreenGui container for player interface",
+                "depends_on": [],
+            },
+            {
+                "tool": "create_ui",
+                "arguments": {
+                    "name": "MainFrame",
+                    "type": "Frame",
+                    "parent_path": "StarterGui/" + ui_name,
+                    "visible": True,
+                },
+                "reason": "Container frame for UI layout",
+                "depends_on": [0],
+            },
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "build",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": ["StarterGui container"],
+                "verification_criteria": ["every created ui element exists"],
+                "unsupported_capabilities": [],
+                "note": "Ready to build UI using create_ui steps.",
+            },
+        }
 
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)

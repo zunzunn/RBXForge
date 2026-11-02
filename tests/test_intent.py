@@ -223,6 +223,20 @@ def scenario_registry_exposes_decompose_intent():
     print("OK  registry exposes decompose_intent as a read-only tool")
 
 
+def scenario_ui_intent():
+    """UI build requests decompose into create_ui actions."""
+    output = intent.decompose_intent("create a health bar UI", {})
+    result = output["result"]
+    assert result["action"] == "build", result
+    actions = result["required_actions"]
+    assert len(actions) == 2, actions
+    assert all(a["tool"] == "create_ui" for a in actions), actions
+    assert actions[0]["arguments"]["type"] == "ScreenGui"
+    assert actions[1]["arguments"]["type"] == "Frame"
+    assert result["unsupported_capabilities"] == []
+    print("OK  UI intent decomposes into create_ui steps")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -230,6 +244,7 @@ def main():
     scenario_scene_dependent_intent()
     scenario_multi_object_goals()
     scenario_unsupported_request()
+    scenario_ui_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

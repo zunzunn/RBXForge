@@ -1,7 +1,7 @@
 # RBXForge — Tool System
 
-> **Status:** Seventeen tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
-> find_instances in Phase 4B, inspect_instance in Phase 4C, create_script in Phase 6A,
+> **Status:** Eighteen tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_script in Phase 6A,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
@@ -710,7 +710,15 @@ Each tool is described conceptually by:
 - **Purpose:** Create UI elements (ScreenGui, Frames, TextLabels, etc.).
 - **Inputs (conceptual):** UI hierarchy and properties.
 - **Expected output:** Success/failure plus the created UI's reference.
-- **Why the agent might use it:** "add UI to show the player's gold".
+- **Why the agent might use it:** "add UI to show the player's gold", "create a health bar".
+- **Implemented (Phase 5D):** `name` (required non-empty string), `type` (optional, one of
+  `"ScreenGui"`, `"Frame"`, `"TextLabel"`, `"TextButton"`, `"ImageLabel"`, `"TextBox"`, default `"ScreenGui"`),
+  `parent_path` (optional game-rooted path, e.g. `"StarterGui"`, `"StarterGui/HUD"`; when omitted
+  `ScreenGui` defaults to `StarterGui`), `enabled` (boolean, default true for ScreenGui),
+  `resetOnSpawn` (boolean, default false for ScreenGui), `visible` (boolean, default true for GuiObjects),
+  `text` (optional string for text-bearing elements), `background_color` (optional color name from the
+  standard palette), `text_color` (optional color name). Result: `{ name, type, class, parent_path, path, ... }`.
+  The CLI validates schema, and the plugin instantiates and parents the element in Roblox Studio.
 
 ### run_luau
 

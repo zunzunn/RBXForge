@@ -1423,6 +1423,82 @@ def scenario_create_model_failure():
             proc.proc.kill()
 
 
+def scenario_modify_script_success():
+    """--modify-script-once must wait for the plugin, send a modify_script
+    request with default parameters, accept a success response, and exit 0."""
+    proc = Proc("--modify-script-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "modify_script", req
+        assert req["payload"]["params"]["path"] == "ServerScriptService/RBXForgeTestScript", req
+        assert "print(" in req["payload"]["params"]["source"], req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "name": "RBXForgeTestScript",
+                    "class": "Script",
+                    "path": "ServerScriptService/RBXForgeTestScript",
+                    "source_length": 30,
+                    "mode": "replace",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("modify_script OK"), proc._output()
+        print("OK  modify_script request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_modify_script_failure():
+    """A failed modify_script (plugin replies ok:false) must be reported and
+    yield a non-zero exit code."""
+    proc = Proc("--modify-script-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "modify_script", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {"code": "not_found", "message": "script not found"},
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("modify_script FAILED"), proc._output()
+        print("OK  modify_script failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -1502,6 +1578,26 @@ def scenario_interactive_create_model_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes create_model (not 'unknown command')")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_modify_script_registered():
+    """The interactive REPL must recognize the 'modify_script' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"modify_script\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute modify_script")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes modify_script (not 'unknown command')")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -2170,6 +2266,48 @@ def scenario_create_model_validation():
     assert ok is True, ok
     assert rbx.requests == [("create_model", valid)], rbx.requests
     print("OK  create_model schema: required name + defaults + validation")
+
+
+def scenario_modify_script_validation():
+    """modify_script must validate path/source/mode against its schema,
+    apply defaults, and reject invalid arguments."""
+    mod = load_cli_module()
+    tool = mod.default_registry().get("modify_script")
+    valid = dict(mod.MODIFY_SCRIPT_DEFAULT_PARAMS)
+
+    assert set(tool.input_schema["required"]) == {"path", "source"}
+    assert mod.MODIFY_SCRIPT_DEFAULT_PARAMS["mode"] == "replace"
+
+    tool.validate(valid)
+    tool.validate({"path": "ServerScriptService/MyScript", "source": "print(1)", "mode": "append"})
+
+    for bad_params in (
+        {},
+        {"path": ""},
+        {"path": 123},
+        {"path": "P", "source": 123},
+        {"path": "P", "source": "code", "mode": "invalid_mode"},
+    ):
+        try:
+            tool.validate(bad_params)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("modify_script accepted invalid params: {0!r}".format(bad_params))
+
+    rbx = FakeRBX({"ok": True, "result": {"name": "NeverSent"}})
+    try:
+        mod.default_registry().execute(rbx, "modify_script", {"path": ""})
+    except mod.InvalidParamsError:
+        pass
+    else:
+        raise AssertionError("modify_script sent invalid params")
+    assert rbx.requests == [], rbx.requests
+
+    ok = mod.default_registry().execute(rbx, "modify_script", valid)
+    assert ok is True, ok
+    assert rbx.requests == [("modify_script", valid)], rbx.requests
+    print("OK  modify_script schema: required path + source + mode validation")
 
 
 def scenario_modify_instance_validation():
@@ -3151,6 +3289,7 @@ def main():
     scenario_create_ui_validation()
     scenario_create_folder_validation()
     scenario_create_model_validation()
+    scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()
     scenario_inspect_hierarchy_mock_response()
@@ -3178,6 +3317,8 @@ def main():
     scenario_create_folder_failure()
     scenario_create_model_success()
     scenario_create_model_failure()
+    scenario_modify_script_success()
+    scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
     scenario_modify_instance_failure()
     scenario_insert_asset_validation()
@@ -3202,6 +3343,7 @@ def main():
     scenario_interactive_create_ui_registered()
     scenario_interactive_create_folder_registered()
     scenario_interactive_create_model_registered()
+    scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()
     scenario_repl_after_plugin_connect_pty()

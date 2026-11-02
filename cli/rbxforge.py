@@ -3106,6 +3106,15 @@ class RBXForge:
             params = CREATE_MODEL_DEFAULT_PARAMS
         return self.execute_tool("create_model", params, timeout)
 
+    def modify_script(self, params=None, timeout=10.0):
+        """Modify a Script in Studio via the registered modify_script tool.
+
+        ``params`` defaults to the fixed test parameters when omitted.
+        """
+        if params is None:
+            params = MODIFY_SCRIPT_DEFAULT_PARAMS
+        return self.execute_tool("modify_script", params, timeout)
+
     def modify_instance(self, path, properties, timeout=10.0):
         """Modify an instance's allowlisted properties in Studio via the
         registered modify_instance tool.
@@ -3344,6 +3353,16 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["name"] = after
             rbx.create_model(params)
+        elif command == "modify_script":
+            after = line.strip()[len(command):].strip()
+            params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                parts = after.split(None, 1)
+                if len(parts) >= 1:
+                    params["path"] = parts[0]
+                if len(parts) >= 2:
+                    params["source"] = parts[1]
+            rbx.modify_script(params)
         elif command == "modify_instance":
             after = line.strip()[len(command):].strip()
             brace = after.find("{")
@@ -3478,6 +3497,9 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  create_model [name]")
             print("              - run the create_model tool (creates a Model in")
             print("                Workspace; optional name overrides the default)")
+            print("  modify_script [path] [source]")
+            print("              - run the modify_script tool (updates source of a")
+            print("                Script, LocalScript, or ModuleScript)")
             print("  modify_instance <path> <json>")
             print("              - run the modify_instance tool (changes allowlisted")
             print("                properties on one instance, e.g.")
@@ -3603,6 +3625,14 @@ def main(argv=None):
     parser.add_argument(
         "--create-model-once", action="store_true",
         help="wait for the plugin to connect, create one Model, report, then exit",
+    )
+    parser.add_argument(
+        "--modify-script-once", action="store_true",
+        help="wait for the plugin to connect, modify one Script, report, then exit",
+    )
+    parser.add_argument(
+        "--source", default=None,
+        help="Luau source code for --create-script-once or --modify-script-once",
     )
     parser.add_argument(
         "--goal", default=None,
@@ -3763,6 +3793,15 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.create_model(timeout=args.request_timeout) else 4
+        if args.modify_script_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS)
+            if args.path:
+                params["path"] = args.path
+            if args.source:
+                params["source"] = args.source
+            return 0 if rbx.modify_script(params, timeout=args.request_timeout) else 4
         if args.modify_instance_once:
             if not args.path:
                 rbx.error("--modify-instance-once requires --path <path>")

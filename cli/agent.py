@@ -212,6 +212,7 @@ ACTION_TOOLS = frozenset(
         "create_folder",
         "create_model",
         "modify_instance",
+        "modify_script",
         "insert_asset",
         "delete_instance",
     }
@@ -1630,7 +1631,7 @@ class Agent:
                 # verification pass can confirm the edit was applied correctly.
                 if edit_mode:
                     path = None
-                    if call.name == "modify_instance":
+                    if call.name in ("modify_instance", "modify_script"):
                         path = call.arguments.get("path")
                         if path and path not in edit_modified_paths:
                             edit_modified_paths.append(path)
@@ -1710,7 +1711,7 @@ class Agent:
                 # permit it when the model has previously called an inspection
                 # tool to gather project context.
                 if pending_verify is None:
-                    if call.name == "modify_instance":
+                    if call.name in ("modify_instance", "modify_script"):
                         pending_verify = {"call": call, "output": output}
                     elif (
                         call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model")

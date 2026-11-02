@@ -942,6 +942,62 @@ def create_model_tool():
     )
 
 
+# Script modification schema (Phase 6C).
+MODIFY_SCRIPT_MODES = ["replace", "append"]
+
+MODIFY_SCRIPT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "path": {"type": "string", "min_length": 1},
+        "source": {"type": "string"},
+        "mode": {"type": "string", "enum": MODIFY_SCRIPT_MODES, "default": "replace"},
+    },
+    "required": ["path", "source"],
+}
+
+MODIFY_SCRIPT_DEFAULT_PARAMS = {
+    "path": "ServerScriptService/RBXForgeTestScript",
+    "source": 'print("Updated by RBXForge")\n',
+    "mode": "replace",
+}
+
+
+def modify_script_tool():
+    """Build the modify_script tool (Phase 6C).
+
+    Updates the Luau source code of an existing Script, LocalScript, or
+    ModuleScript in the project via the plugin at the given game-rooted path.
+    Supports 'replace' (default) or 'append' mode.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("modify_script", params, timeout)
+        if response is None:
+            rbx.log("modify_script failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("modify_script OK: updated {0} at {1} ({2} chars, mode={3})".format(
+                result.get("name"), result.get("path", "?"),
+                result.get("source_length", "?"), result.get("mode", "replace")
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("modify_script FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "modify_script",
+        "Modify the Luau source code of an existing Script, LocalScript, or "
+        "ModuleScript at the specified path. mode can be 'replace' (default) "
+        "or 'append'.",
+        MODIFY_SCRIPT_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2112,6 +2168,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "create_model",
     "insert_asset",
     "modify_instance",
+    "modify_script",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -2358,6 +2415,7 @@ def default_registry():
     registry.register(create_folder_tool())
     registry.register(create_model_tool())
     registry.register(modify_instance_tool())
+    registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())
     registry.register(find_instances_tool())
     registry.register(inspect_instance_tool())

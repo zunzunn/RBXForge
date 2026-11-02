@@ -1547,6 +1547,7 @@ def scenario_tool_registry_metadata():
         "create_part", "create_script", "create_ui", "decompose_intent",
         "delete_instance", "edit_build", "find_instances", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "modify_instance",
+        "modify_script",
         "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
     ], tools
 

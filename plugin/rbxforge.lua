@@ -1708,6 +1708,86 @@ local function handleCreateModel(id, params)
 	})
 end
 
+local function handleModifyScript(id, params)
+	params = params or {}
+	local targetPath = params.path
+	if type(targetPath) ~= "string" or targetPath == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.path must be a non-empty string",
+		})
+	end
+
+	local source = params.source
+	if type(source) ~= "string" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.source must be a string",
+		})
+	end
+
+	local mode = params.mode or "replace"
+	if mode ~= "replace" and mode ~= "append" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.mode must be 'replace' or 'append'",
+		})
+	end
+
+	local segments = splitPathSegments(targetPath)
+	local ok, target = pcall(resolveGameSegments, segments)
+	if not ok then
+		log("modify_script resolve error: " .. tostring(target))
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = tostring(target),
+		})
+	end
+	if not target then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "script not found at path: " .. targetPath,
+		})
+	end
+
+	if not target:IsA("LuaSourceContainer") then
+		return sendResponse(id, false, {
+			code = "invalid_target",
+			message = string.format(
+				"target at '%s' is a %s, not a Luau script (Script/LocalScript/ModuleScript)",
+				targetPath, target.ClassName
+			),
+		})
+	end
+
+	local newSource = source
+	if mode == "append" then
+		newSource = (target.Source or "") .. "\n" .. source
+	end
+
+	local okWrite, writeErr = pcall(function()
+		target.Source = newSource
+	end)
+	if not okWrite then
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = "could not update script source: " .. tostring(writeErr),
+		})
+	end
+
+	log(string.format(
+		"modified script %s (%s) at %s (%d chars, mode=%s)",
+		target.Name, target.ClassName, buildGamePath(target), #newSource, mode
+	))
+	return sendResponse(id, true, {
+		name = target.Name,
+		class = target.ClassName,
+		path = buildGamePath(target),
+		source_length = #newSource,
+		mode = mode,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1725,6 +1805,7 @@ registerTool("create_ui", handleCreateUI)
 registerTool("create_folder", handleCreateFolder)
 registerTool("create_model", handleCreateModel)
 registerTool("modify_instance", handleModifyInstance)
+registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)
 registerTool("find_instances", handleFindInstances)
 registerTool("inspect_instance", handleInspectInstance)

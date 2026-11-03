@@ -1499,6 +1499,83 @@ def scenario_modify_script_failure():
             proc.proc.kill()
 
 
+def scenario_create_remote_success():
+    """--create-remote-once must wait for the plugin, send a create_remote
+    request with default parameters, accept a success response, and exit 0."""
+    proc = Proc("--create-remote-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "create_remote", req
+        assert req["payload"]["params"]["name"] == "RBXForgeRemoteEvent", req
+        assert req["payload"]["params"]["type"] == "RemoteEvent", req
+        assert req["payload"]["params"]["parent_path"] == "ReplicatedStorage", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "name": "RBXForgeRemoteEvent",
+                    "type": "RemoteEvent",
+                    "class": "RemoteEvent",
+                    "parent_path": "ReplicatedStorage",
+                    "path": "ReplicatedStorage/RBXForgeRemoteEvent",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("create_remote OK"), proc._output()
+        print("OK  create_remote request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_create_remote_failure():
+    """A failed create_remote (plugin replies ok:false) must be reported and
+    yield a non-zero exit code."""
+    proc = Proc("--create-remote-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "create_remote", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {"code": "execution_failed", "message": "parenting remote failed"},
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("create_remote FAILED"), proc._output()
+        print("OK  create_remote failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -1598,6 +1675,26 @@ def scenario_interactive_modify_script_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes modify_script (not 'unknown command')")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_create_remote_registered():
+    """The interactive REPL must recognize the 'create_remote' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"create_remote\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute create_remote")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes create_remote (not 'unknown command')")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -2308,6 +2405,49 @@ def scenario_modify_script_validation():
     assert ok is True, ok
     assert rbx.requests == [("modify_script", valid)], rbx.requests
     print("OK  modify_script schema: required path + source + mode validation")
+
+
+def scenario_create_remote_validation():
+    """create_remote must validate name/type/parent_path against its schema,
+    apply defaults, and reject invalid arguments."""
+    mod = load_cli_module()
+    tool = mod.default_registry().get("create_remote")
+    valid = dict(mod.CREATE_REMOTE_DEFAULT_PARAMS)
+
+    assert tool.input_schema["required"] == ["name"]
+    assert mod.CREATE_REMOTE_DEFAULT_PARAMS["parent_path"] == "ReplicatedStorage"
+    assert mod.CREATE_REMOTE_DEFAULT_PARAMS["type"] == "RemoteEvent"
+
+    tool.validate(valid)
+    tool.validate({"name": "FetchData", "type": "RemoteFunction", "parent_path": "ReplicatedStorage"})
+
+    for bad_params in (
+        {},
+        {"name": ""},
+        {"name": 123},
+        {"name": "E", "type": "InvalidType"},
+        {"name": "E", "parent_path": ""},
+    ):
+        try:
+            tool.validate(bad_params)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("create_remote accepted invalid params: {0!r}".format(bad_params))
+
+    rbx = FakeRBX({"ok": True, "result": {"name": "NeverSent"}})
+    try:
+        mod.default_registry().execute(rbx, "create_remote", {"name": ""})
+    except mod.InvalidParamsError:
+        pass
+    else:
+        raise AssertionError("create_remote sent invalid params")
+    assert rbx.requests == [], rbx.requests
+
+    ok = mod.default_registry().execute(rbx, "create_remote", valid)
+    assert ok is True, ok
+    assert rbx.requests == [("create_remote", valid)], rbx.requests
+    print("OK  create_remote schema: required name + type enum + defaults validation")
 
 
 def scenario_modify_instance_validation():
@@ -3289,6 +3429,7 @@ def main():
     scenario_create_ui_validation()
     scenario_create_folder_validation()
     scenario_create_model_validation()
+    scenario_create_remote_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()
@@ -3317,6 +3458,8 @@ def main():
     scenario_create_folder_failure()
     scenario_create_model_success()
     scenario_create_model_failure()
+    scenario_create_remote_success()
+    scenario_create_remote_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
@@ -3343,6 +3486,7 @@ def main():
     scenario_interactive_create_ui_registered()
     scenario_interactive_create_folder_registered()
     scenario_interactive_create_model_registered()
+    scenario_interactive_create_remote_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

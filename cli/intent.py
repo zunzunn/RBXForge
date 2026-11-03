@@ -282,6 +282,9 @@ def _extract_target(tokens):
     # Then check script keywords
     if "script" in tokens or "scripts" in tokens:
         return "script"
+    # Then check remote keywords
+    if "remote" in tokens or "remoteevent" in tokens or "remotefunction" in tokens or "remotes" in tokens:
+        return "remote"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -707,6 +710,39 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["script at target path exists with updated source"],
                 "unsupported_capabilities": [],
                 "note": "Ready to modify script using modify_script step.",
+            },
+        }
+
+    if target == "remote":
+        remote_name = "GameEvent"
+        m = re.search(r"(?:named|called)\s+([A-Za-z0-9_]+)", request, re.IGNORECASE)
+        if m:
+            remote_name = m.group(1)
+        remote_type = "RemoteFunction" if ("function" in tokens or "remotefunction" in tokens) else "RemoteEvent"
+        actions = [
+            {
+                "tool": "create_remote",
+                "arguments": {
+                    "name": remote_name,
+                    "type": remote_type,
+                    "parent_path": "ReplicatedStorage",
+                },
+                "reason": "Create client-server communication remote",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "build",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": ["ReplicatedStorage container"],
+                "verification_criteria": ["created remote exists at target path"],
+                "unsupported_capabilities": [],
+                "note": "Ready to create remote using create_remote step.",
             },
         }
 

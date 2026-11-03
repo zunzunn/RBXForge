@@ -273,6 +273,30 @@ def scenario_modify_script_intent():
     print("OK  modify script intent decomposes into modify_script step")
 
 
+def scenario_create_remote_intent():
+    """Remote event and function requests decompose into create_remote actions."""
+    output_event = intent.decompose_intent("create a remote event named PlayerDied", {})
+    res_event = output_event["result"]
+    assert res_event["action"] == "build", res_event
+    actions_event = res_event["required_actions"]
+    assert len(actions_event) == 1, actions_event
+    assert actions_event[0]["tool"] == "create_remote", actions_event
+    assert actions_event[0]["arguments"]["name"] == "PlayerDied", actions_event
+    assert actions_event[0]["arguments"]["type"] == "RemoteEvent", actions_event
+
+    output_fn = intent.decompose_intent("create a remote function called GetData", {})
+    res_fn = output_fn["result"]
+    assert res_fn["action"] == "build", res_fn
+    actions_fn = res_fn["required_actions"]
+    assert len(actions_fn) == 1, actions_fn
+    assert actions_fn[0]["tool"] == "create_remote", actions_fn
+    assert actions_fn[0]["arguments"]["name"] == "GetData", actions_fn
+    assert actions_fn[0]["arguments"]["type"] == "RemoteFunction", actions_fn
+    assert res_event["unsupported_capabilities"] == []
+    assert res_fn["unsupported_capabilities"] == []
+    print("OK  create remote intent decomposes into create_remote step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -283,6 +307,7 @@ def main():
     scenario_ui_intent()
     scenario_folder_and_model_intent()
     scenario_modify_script_intent()
+    scenario_create_remote_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

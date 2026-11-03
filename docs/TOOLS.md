@@ -1,7 +1,7 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
-> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A,
+> **Status:** Twenty-one tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
@@ -704,6 +704,12 @@ Each tool is described conceptually by:
 - **Inputs (conceptual):** Script reference, new source (or a patch).
 - **Expected output:** Success/failure.
 - **Why the agent might use it:** Fixing or extending gameplay logic.
+- **Implemented (Phase 6C):** `path` (required game-rooted path to the script, e.g.
+  `"ServerScriptService/GameManager"`), `source` (required string of Luau source code),
+  and `mode` (optional string, `"replace"` or `"append"`, default `"replace"`).
+  Result: `{ name, class, path, source_length, mode }`. The CLI validates schema,
+  and the plugin resolves the instance, confirms it is a `LuaSourceContainer`, updates
+  `target.Source`, and reports the outcome.
 
 ### create_ui
 

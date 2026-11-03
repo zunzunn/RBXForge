@@ -1,7 +1,7 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty-one tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
-> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C,
+> **Status:** Twenty-two tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
@@ -746,6 +746,17 @@ Each tool is described conceptually by:
   path, e.g. `"Workspace"`; defaults to `"Workspace"`), `primary_part_path` (optional path to a BasePart
   within the model hierarchy to assign as `PrimaryPart`). Result: `{ name, class: "Model", parent_path, path, primary_part }`.
   The CLI validates schema, and the plugin instantiates the Model, resolves the optional PrimaryPart, and parents it in Studio.
+
+### create_remote
+
+- **Purpose:** Create RemoteEvents and RemoteFunctions for networking.
+- **Inputs (conceptual):** Remote name, type (RemoteEvent or RemoteFunction), and parent path.
+- **Expected output:** Success/failure plus the created remote's path and metadata.
+- **Why the agent might use it:** "create a remote event named PlayerDied", establishing communication between client scripts and server scripts.
+- **Implemented (Phase 6D):** `name` (required non-empty string), `type` (optional, `"RemoteEvent"` or
+  `"RemoteFunction"`, default `"RemoteEvent"`), `parent_path` (optional game-rooted path, defaults to
+  `"ReplicatedStorage"`). Result: `{ name, type, class, parent_path, path }`. The CLI validates schema,
+  and the plugin instantiates and parents the remote object in Studio.
 
 ### run_luau
 

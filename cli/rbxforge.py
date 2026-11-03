@@ -998,6 +998,59 @@ def modify_script_tool():
     )
 
 
+# Remote instance creation schema (Phase 6D).
+REMOTE_TYPES = ["RemoteEvent", "RemoteFunction"]
+
+CREATE_REMOTE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string", "min_length": 1},
+        "type": {"type": "string", "enum": REMOTE_TYPES, "default": "RemoteEvent"},
+        "parent_path": {"type": "string", "min_length": 1, "default": "ReplicatedStorage"},
+    },
+    "required": ["name"],
+}
+
+CREATE_REMOTE_DEFAULT_PARAMS = {
+    "name": "RBXForgeRemoteEvent",
+    "type": "RemoteEvent",
+    "parent_path": "ReplicatedStorage",
+}
+
+
+def create_remote_tool():
+    """Build the create_remote tool (Phase 6D).
+
+    Creates a RemoteEvent or RemoteFunction in the project via the plugin,
+    placed at parent_path (game-rooted, defaults to ReplicatedStorage).
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("create_remote", params, timeout)
+        if response is None:
+            rbx.log("create_remote failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("create_remote OK: created {0} ({1}) at {2}".format(
+                result.get("name"), result.get("type"), result.get("path", "?"),
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("create_remote FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "create_remote",
+        "Create a RemoteEvent or RemoteFunction in ReplicatedStorage (or another "
+        "parent container) for client-server communication.",
+        CREATE_REMOTE_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2166,6 +2219,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "create_ui",
     "create_folder",
     "create_model",
+    "create_remote",
     "insert_asset",
     "modify_instance",
     "modify_script",
@@ -2414,6 +2468,7 @@ def default_registry():
     registry.register(create_ui_tool())
     registry.register(create_folder_tool())
     registry.register(create_model_tool())
+    registry.register(create_remote_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

@@ -1788,6 +1788,80 @@ local function handleModifyScript(id, params)
 	})
 end
 
+local REMOTE_CLASSES = {
+	RemoteEvent = "RemoteEvent",
+	RemoteFunction = "RemoteFunction",
+}
+
+local function handleCreateRemote(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty string",
+		})
+	end
+
+	local remoteType = params.type or "RemoteEvent"
+	local remoteClass = REMOTE_CLASSES[remoteType]
+	if not remoteClass then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "unsupported remote type: " .. tostring(remoteType),
+		})
+	end
+
+	local parent
+	local parentPath = params.parent_path or "ReplicatedStorage"
+	if type(parentPath) ~= "string" or parentPath == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.parent_path must be a non-empty string",
+		})
+	end
+
+	local segments = splitPathSegments(parentPath)
+	local ok, resolved = pcall(resolveGameSegments, segments)
+	if not ok then
+		log("create_remote resolve error: " .. tostring(resolved))
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = tostring(resolved),
+		})
+	end
+	if not resolved then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "parent not found at path: " .. parentPath,
+		})
+	end
+	parent = resolved
+
+	local remote = Instance.new(remoteClass)
+	remote.Name = name
+
+	local okParent, parentErr = pcall(function()
+		remote.Parent = parent
+	end)
+	if not okParent then
+		remote:Destroy()
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = "could not parent remote: " .. tostring(parentErr),
+		})
+	end
+
+	log(string.format("created %s %s in %s", remoteClass, name, buildGamePath(parent)))
+	return sendResponse(id, true, {
+		name = name,
+		type = remoteType,
+		class = remoteClass,
+		parent_path = buildGamePath(parent),
+		path = buildGamePath(remote),
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1804,6 +1878,7 @@ registerTool("create_script", handleCreateScript)
 registerTool("create_ui", handleCreateUI)
 registerTool("create_folder", handleCreateFolder)
 registerTool("create_model", handleCreateModel)
+registerTool("create_remote", handleCreateRemote)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)

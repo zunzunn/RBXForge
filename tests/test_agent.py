@@ -191,6 +191,27 @@ def ok_model_response():
     }
 
 
+def valid_modify_script_arguments():
+    return {
+        "path": "ServerScriptService/RBXForgeTestScript",
+        "source": 'print("Modified by Agent")\n',
+        "mode": "replace",
+    }
+
+
+def ok_modify_script_response():
+    return {
+        "ok": True,
+        "result": {
+            "name": "RBXForgeTestScript",
+            "class": "Script",
+            "path": "ServerScriptService/RBXForgeTestScript",
+            "source_length": 30,
+            "mode": "replace",
+        },
+    }
+
+
 def valid_part_arguments():
     return {
         "name": "AgentCube",
@@ -800,6 +821,10 @@ def model_call():
     return json.dumps({"tool": "create_model", "arguments": valid_model_arguments()})
 
 
+def modify_script_call():
+    return json.dumps({"tool": "modify_script", "arguments": valid_modify_script_arguments()})
+
+
 # --------------------------------------------------------------------------- #
 # Phase 4D: bounded multi-step loop scenarios
 # --------------------------------------------------------------------------- #
@@ -1041,6 +1066,41 @@ def scenario_create_model_action_tool():
     assert result_fail.steps[0]["tool"] == "create_model", result_fail.steps
     assert result_fail.steps[0]["ok"] is False, result_fail.steps
     print("OK  create_model failure in agent loop reported as execution_failed")
+
+
+def scenario_modify_script_action_tool():
+    """modify_script must be an action tool (Phase 6C): listed in ACTION_TOOLS,
+    exposed to the model, and executing it ends the loop with a single chat call."""
+    mod = load_agent_module()
+    assert "modify_script" in mod.ACTION_TOOLS, mod.ACTION_TOOLS
+
+    provider = SequenceProvider([modify_script_call()])
+    rbx = MultiFakeRBX({"modify_script": ok_modify_script_response()})
+    result = make_agent(provider, rbx=rbx).run("modify script at ServerScriptService/RBXForgeTestScript")
+
+    assert result.ok is True, result
+    assert result.error is None, result
+    assert result.tool.name == "modify_script", result
+    assert result.output is True, result
+    assert [step["tool"] for step in result.steps] == ["modify_script"], result.steps
+    assert rbx.requests == [("modify_script", valid_modify_script_arguments())], rbx.requests
+    assert len(provider.chat_calls) == 1, len(provider.chat_calls)
+    assert any("modify_script OK" in line for line in rbx.logs), rbx.logs
+    print("OK  modify_script is an action tool: executed once, loop stops, ok reported")
+
+    # A modify_script execution failure (plugin replies ok:false) must be
+    # reported as execution_failed.
+    failing = ok_modify_script_response()
+    failing["ok"] = False
+    failing["error"] = {"code": "not_found", "message": "script not found"}
+    rbx_fail = MultiFakeRBX({"modify_script": failing})
+    provider_fail = SequenceProvider([modify_script_call()])
+    result_fail = make_agent(provider_fail, rbx=rbx_fail).run("modify a script")
+    assert result_fail.ok is False, result_fail
+    assert result_fail.error["code"] == "execution_failed", result_fail
+    assert result_fail.steps[0]["tool"] == "modify_script", result_fail.steps
+    assert result_fail.steps[0]["ok"] is False, result_fail.steps
+    print("OK  modify_script failure in agent loop reported as execution_failed")
 
 
 def scenario_insert_asset_action_tool():
@@ -3156,6 +3216,7 @@ def main():
     scenario_create_ui_action_tool()
     scenario_create_folder_action_tool()
     scenario_create_model_action_tool()
+    scenario_modify_script_action_tool()
     scenario_insert_asset_action_tool()
     scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()

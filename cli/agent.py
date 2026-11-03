@@ -1711,10 +1711,10 @@ class Agent:
                 # permit it when the model has previously called an inspection
                 # tool to gather project context.
                 if pending_verify is None:
-                    if call.name in ("modify_instance", "modify_script"):
+                    if call.name == "modify_instance":
                         pending_verify = {"call": call, "output": output}
                     elif (
-                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model")
+                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "modify_script")
                         and inspection_called
                     ):
                         pending_verify = {"call": call, "output": output}

@@ -3161,6 +3161,15 @@ class RBXForge:
             params = CREATE_MODEL_DEFAULT_PARAMS
         return self.execute_tool("create_model", params, timeout)
 
+    def create_remote(self, params=None, timeout=10.0):
+        """Create a RemoteEvent or RemoteFunction in Studio via the registered create_remote tool.
+
+        ``params`` defaults to the fixed test parameters when omitted.
+        """
+        if params is None:
+            params = CREATE_REMOTE_DEFAULT_PARAMS
+        return self.execute_tool("create_remote", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 
@@ -3408,6 +3417,12 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["name"] = after
             rbx.create_model(params)
+        elif command == "create_remote":
+            after = line.strip()[len(command):].strip()
+            params = dict(CREATE_REMOTE_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                params["name"] = after
+            rbx.create_remote(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -3552,6 +3567,9 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  create_model [name]")
             print("              - run the create_model tool (creates a Model in")
             print("                Workspace; optional name overrides the default)")
+            print("  create_remote [name]")
+            print("              - run the create_remote tool (creates a RemoteEvent in")
+            print("                ReplicatedStorage; optional name overrides the default)")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")
@@ -3680,6 +3698,10 @@ def main(argv=None):
     parser.add_argument(
         "--create-model-once", action="store_true",
         help="wait for the plugin to connect, create one Model, report, then exit",
+    )
+    parser.add_argument(
+        "--create-remote-once", action="store_true",
+        help="wait for the plugin to connect, create one RemoteEvent, report, then exit",
     )
     parser.add_argument(
         "--modify-script-once", action="store_true",
@@ -3848,6 +3870,10 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.create_model(timeout=args.request_timeout) else 4
+        if args.create_remote_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.create_remote(timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

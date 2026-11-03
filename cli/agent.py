@@ -211,6 +211,7 @@ ACTION_TOOLS = frozenset(
         "create_ui",
         "create_folder",
         "create_model",
+        "create_remote",
         "modify_instance",
         "modify_script",
         "insert_asset",
@@ -1714,7 +1715,7 @@ class Agent:
                     if call.name == "modify_instance":
                         pending_verify = {"call": call, "output": output}
                     elif (
-                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "modify_script")
+                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "create_remote", "modify_script")
                         and inspection_called
                     ):
                         pending_verify = {"call": call, "output": output}

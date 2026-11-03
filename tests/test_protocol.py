@@ -1576,6 +1576,78 @@ def scenario_create_remote_failure():
             proc.proc.kill()
 
 
+def scenario_run_luau_success():
+    """--run-luau-once must wait for the plugin, send a run_luau request,
+    accept a success response, and exit 0."""
+    proc = Proc("--run-luau-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "run_luau", req
+        assert req["payload"]["params"]["code"] == "return #workspace:GetChildren()", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "output": "42",
+                    "execution_time_ms": 1.25,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("run_luau OK"), proc._output()
+        print("OK  run_luau request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_run_luau_failure():
+    """A failed run_luau (plugin replies ok:false) must be reported and
+    yield a non-zero exit code."""
+    proc = Proc("--run-luau-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "run_luau", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {"code": "execution_failed", "message": "compilation error: syntax error"},
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("run_luau FAILED"), proc._output()
+        print("OK  run_luau failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -1695,6 +1767,26 @@ def scenario_interactive_create_remote_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes create_remote (not 'unknown command')")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_run_luau_registered():
+    """The interactive REPL must recognize the 'run_luau' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"run_luau\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute run_luau")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes run_luau (not 'unknown command')")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -2449,6 +2541,46 @@ def scenario_create_remote_validation():
     assert ok is True, ok
     assert rbx.requests == [("create_remote", valid)], rbx.requests
     print("OK  create_remote schema: required name + type enum + defaults validation")
+
+
+def scenario_run_luau_validation():
+    """run_luau must validate code/description against its schema,
+    apply defaults, and reject invalid arguments."""
+    mod = load_cli_module()
+    tool = mod.default_registry().get("run_luau")
+    valid = dict(mod.RUN_LUAU_DEFAULT_PARAMS)
+
+    assert tool.input_schema["required"] == ["code"]
+
+    tool.validate(valid)
+    tool.validate({"code": "print('hello')", "description": "greeting"})
+
+    for bad_params in (
+        {},
+        {"code": ""},
+        {"code": 123},
+        {"code": None},
+    ):
+        try:
+            tool.validate(bad_params)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("run_luau accepted invalid params: {0!r}".format(bad_params))
+
+    rbx = FakeRBX({"ok": True, "result": {"output": "NeverSent"}})
+    try:
+        mod.default_registry().execute(rbx, "run_luau", {"code": ""})
+    except mod.InvalidParamsError:
+        pass
+    else:
+        raise AssertionError("run_luau sent invalid params")
+    assert rbx.requests == [], rbx.requests
+
+    ok = mod.default_registry().execute(rbx, "run_luau", valid)
+    assert ok is True, ok
+    assert rbx.requests == [("run_luau", valid)], rbx.requests
+    print("OK  run_luau schema: required code validation")
 
 
 def scenario_modify_instance_validation():
@@ -3431,6 +3563,7 @@ def main():
     scenario_create_folder_validation()
     scenario_create_model_validation()
     scenario_create_remote_validation()
+    scenario_run_luau_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()
@@ -3461,6 +3594,8 @@ def main():
     scenario_create_model_failure()
     scenario_create_remote_success()
     scenario_create_remote_failure()
+    scenario_run_luau_success()
+    scenario_run_luau_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
@@ -3488,6 +3623,7 @@ def main():
     scenario_interactive_create_folder_registered()
     scenario_interactive_create_model_registered()
     scenario_interactive_create_remote_registered()
+    scenario_interactive_run_luau_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

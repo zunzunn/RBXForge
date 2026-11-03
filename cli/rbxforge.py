@@ -1051,6 +1051,56 @@ def create_remote_tool():
     )
 
 
+# Luau execution schema (Phase 6E).
+RUN_LUAU_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "code": {"type": "string", "min_length": 1},
+        "description": {"type": "string"},
+    },
+    "required": ["code"],
+}
+
+RUN_LUAU_DEFAULT_PARAMS = {
+    "code": "return #workspace:GetChildren()",
+    "description": "Count workspace children",
+}
+
+
+def run_luau_tool():
+    """Build the run_luau tool (Phase 6E).
+
+    Executes a Luau snippet in Studio via the plugin within a sandboxed pcall,
+    returning the evaluated output and execution time.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("run_luau", params, timeout)
+        if response is None:
+            rbx.log("run_luau failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            result = response.get("result") or {}
+            rbx.log("run_luau OK: output={0!r} ({1}ms)".format(
+                result.get("output", ""), result.get("execution_time_ms", 0)
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("run_luau FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "run_luau",
+        "Run an arbitrary Luau code snippet or expression inside Roblox Studio "
+        "and get back the printed or returned output. Use this for queries, "
+        "custom inspection, and computations.",
+        RUN_LUAU_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2223,6 +2273,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "insert_asset",
     "modify_instance",
     "modify_script",
+    "run_luau",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -2469,6 +2520,7 @@ def default_registry():
     registry.register(create_folder_tool())
     registry.register(create_model_tool())
     registry.register(create_remote_tool())
+    registry.register(run_luau_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

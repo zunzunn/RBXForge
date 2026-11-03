@@ -1862,6 +1862,53 @@ local function handleCreateRemote(id, params)
 	})
 end
 
+local function handleRunLuau(id, params)
+	params = params or {}
+	local code = params.code
+	if type(code) ~= "string" or code == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.code must be a non-empty string",
+		})
+	end
+
+	local startTime = os.clock()
+	local fn, compileErr
+	if loadstring then
+		fn, compileErr = loadstring(code)
+	else
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = "loadstring is not enabled in this Studio environment",
+		})
+	end
+
+	if not fn then
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = "compilation error: " .. tostring(compileErr),
+		})
+	end
+
+	local ok, res = pcall(fn)
+	local elapsedMs = math.floor((os.clock() - startTime) * 1000)
+
+	if not ok then
+		log("run_luau error: " .. tostring(res))
+		return sendResponse(id, false, {
+			code = "execution_failed",
+			message = "runtime error: " .. tostring(res),
+		})
+	end
+
+	local outputStr = tostring(res)
+	log(string.format("run_luau OK in %dms: %s", elapsedMs, outputStr))
+	return sendResponse(id, true, {
+		output = outputStr,
+		execution_time_ms = elapsedMs,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1879,6 +1926,7 @@ registerTool("create_ui", handleCreateUI)
 registerTool("create_folder", handleCreateFolder)
 registerTool("create_model", handleCreateModel)
 registerTool("create_remote", handleCreateRemote)
+registerTool("run_luau", handleRunLuau)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)

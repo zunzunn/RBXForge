@@ -259,6 +259,20 @@ def scenario_folder_and_model_intent():
     print("OK  folder and model intents decompose into create_folder and create_model steps")
 
 
+def scenario_modify_script_intent():
+    """Script modify requests decompose into modify_script actions."""
+    output = intent.decompose_intent("modify script at ServerScriptService/GameManager", {})
+    result = output["result"]
+    assert result["action"] == "edit", result
+    actions = result["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "modify_script", actions
+    assert actions[0]["arguments"]["path"] == "ServerScriptService/GameManager", actions
+    assert actions[0]["arguments"]["mode"] == "replace", actions
+    assert result["unsupported_capabilities"] == []
+    print("OK  modify script intent decomposes into modify_script step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -268,6 +282,7 @@ def main():
     scenario_unsupported_request()
     scenario_ui_intent()
     scenario_folder_and_model_intent()
+    scenario_modify_script_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

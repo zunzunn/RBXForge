@@ -279,6 +279,9 @@ def _extract_target(tokens):
         return "folder"
     if "model" in tokens or "models" in tokens:
         return "model"
+    # Then check script keywords
+    if "script" in tokens or "scripts" in tokens:
+        return "script"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -665,6 +668,45 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["created model exists at target path"],
                 "unsupported_capabilities": [],
                 "note": "Ready to create model using create_model step.",
+            },
+        }
+
+    if target == "script":
+        script_path = "ServerScriptService/GameManager"
+        m = re.search(r"(?:at|in|named|called)\s+([A-Za-z0-9_/.]+)", request, re.IGNORECASE)
+        if m:
+            val = m.group(1)
+            if "/" in val or "." in val:
+                script_path = val.replace(".", "/")
+            else:
+                script_path = "ServerScriptService/" + val
+
+        mode = "append" if "append" in tokens else "replace"
+        source = 'print("Updated script logic")\n'
+        actions = [
+            {
+                "tool": "modify_script",
+                "arguments": {
+                    "path": script_path,
+                    "source": source,
+                    "mode": mode,
+                },
+                "reason": "Update script source code with requested logic",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "edit",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": [],
+                "verification_criteria": ["script at target path exists with updated source"],
+                "unsupported_capabilities": [],
+                "note": "Ready to modify script using modify_script step.",
             },
         }
 

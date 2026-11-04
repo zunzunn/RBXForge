@@ -870,6 +870,46 @@ def ok_run_luau_response(output="42", execution_time_ms=0.5):
     }
 
 
+def valid_save_checkpoint_arguments():
+    return {"name": "initial_scene", "target_path": "Workspace"}
+
+
+def save_checkpoint_call():
+    return json.dumps({"tool": "save_checkpoint", "arguments": valid_save_checkpoint_arguments()})
+
+
+def ok_save_checkpoint_response():
+    return {
+        "ok": True,
+        "result": {
+            "name": "initial_scene",
+            "target_path": "Workspace",
+            "instance_count": 10,
+            "timestamp": 123456,
+        },
+    }
+
+
+def valid_restore_checkpoint_arguments():
+    return {"name": "initial_scene"}
+
+
+def restore_checkpoint_call():
+    return json.dumps({"tool": "restore_checkpoint", "arguments": valid_restore_checkpoint_arguments()})
+
+
+def ok_restore_checkpoint_response():
+    return {
+        "ok": True,
+        "result": {
+            "name": "initial_scene",
+            "target_path": "Workspace",
+            "instance_count": 10,
+            "restored": True,
+        },
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Phase 4D: bounded multi-step loop scenarios
 # --------------------------------------------------------------------------- #
@@ -1213,6 +1253,55 @@ def scenario_create_remote_action_tool():
     assert result_fail.steps[0]["tool"] == "create_remote", result_fail.steps
     assert result_fail.steps[0]["ok"] is False, result_fail.steps
     print("OK  create_remote failure in agent loop reported as execution_failed")
+
+
+def scenario_checkpoint_action_tools():
+    """save_checkpoint and restore_checkpoint must be action tools (Phase 8E):
+    listed in ACTION_TOOLS, exposed to the model, and executing them ends the
+    loop with a single chat call."""
+    mod = load_agent_module()
+    assert "save_checkpoint" in mod.ACTION_TOOLS, mod.ACTION_TOOLS
+    assert "restore_checkpoint" in mod.ACTION_TOOLS, mod.ACTION_TOOLS
+
+    # save_checkpoint success
+    provider = SequenceProvider([save_checkpoint_call()])
+    rbx = MultiFakeRBX({"save_checkpoint": ok_save_checkpoint_response()})
+    result = make_agent(provider, rbx=rbx).run("save checkpoint before building")
+    assert result.ok is True, result
+    assert result.tool.name == "save_checkpoint", result
+    assert [step["tool"] for step in result.steps] == ["save_checkpoint"], result.steps
+    print("OK  save_checkpoint is an action tool: executed once, loop stops, ok reported")
+
+    # save_checkpoint failure
+    failing = ok_save_checkpoint_response()
+    failing["ok"] = False
+    failing["error"] = {"code": "execution_failed", "message": "disk full"}
+    rbx_fail = MultiFakeRBX({"save_checkpoint": failing})
+    provider_fail = SequenceProvider([save_checkpoint_call()])
+    result_fail = make_agent(provider_fail, rbx=rbx_fail).run("save checkpoint")
+    assert result_fail.ok is False, result_fail
+    assert result_fail.error["code"] == "execution_failed", result_fail
+    print("OK  save_checkpoint failure in agent loop reported as execution_failed")
+
+    # restore_checkpoint success
+    provider_res = SequenceProvider([restore_checkpoint_call()])
+    rbx_res = MultiFakeRBX({"restore_checkpoint": ok_restore_checkpoint_response()})
+    result_res = make_agent(provider_res, rbx=rbx_res).run("restore scene checkpoint")
+    assert result_res.ok is True, result_res
+    assert result_res.tool.name == "restore_checkpoint", result_res
+    assert [step["tool"] for step in result_res.steps] == ["restore_checkpoint"], result_res.steps
+    print("OK  restore_checkpoint is an action tool: executed once, loop stops, ok reported")
+
+    # restore_checkpoint failure
+    failing_res = ok_restore_checkpoint_response()
+    failing_res["ok"] = False
+    failing_res["error"] = {"code": "not_found", "message": "checkpoint not found"}
+    rbx_res_fail = MultiFakeRBX({"restore_checkpoint": failing_res})
+    provider_res_fail = SequenceProvider([restore_checkpoint_call()])
+    result_res_fail = make_agent(provider_res_fail, rbx=rbx_res_fail).run("restore checkpoint")
+    assert result_res_fail.ok is False, result_res_fail
+    assert result_res_fail.error["code"] == "execution_failed", result_res_fail
+    print("OK  restore_checkpoint failure in agent loop reported as execution_failed")
 
 
 def scenario_insert_asset_action_tool():
@@ -3332,6 +3421,7 @@ def main():
     scenario_create_model_action_tool()
     scenario_modify_script_action_tool()
     scenario_create_remote_action_tool()
+    scenario_checkpoint_action_tools()
     scenario_insert_asset_action_tool()
     scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()

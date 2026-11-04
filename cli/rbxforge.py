@@ -3339,6 +3339,18 @@ class RBXForge:
             params = RUN_LUAU_DEFAULT_PARAMS
         return self.execute_tool("run_luau", params, timeout)
 
+    def save_checkpoint(self, params=None, timeout=10.0):
+        """Save a scene checkpoint via the registered save_checkpoint tool."""
+        if params is None:
+            params = SAVE_CHECKPOINT_DEFAULT_PARAMS
+        return self.execute_tool("save_checkpoint", params, timeout)
+
+    def restore_checkpoint(self, params=None, timeout=10.0):
+        """Restore a scene checkpoint via the registered restore_checkpoint tool."""
+        if params is None:
+            params = RESTORE_CHECKPOINT_DEFAULT_PARAMS
+        return self.execute_tool("restore_checkpoint", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 
@@ -3598,6 +3610,22 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["code"] = after
             rbx.run_luau(params)
+        elif command == "save_checkpoint":
+            after = line.strip()[len(command):].strip()
+            params = dict(SAVE_CHECKPOINT_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                parts = after.split(None, 1)
+                if len(parts) >= 1:
+                    params["name"] = parts[0]
+                if len(parts) >= 2:
+                    params["target_path"] = parts[1]
+            rbx.save_checkpoint(params)
+        elif command == "restore_checkpoint":
+            after = line.strip()[len(command):].strip()
+            params = dict(RESTORE_CHECKPOINT_DEFAULT_PARAMS) if after else None
+            if params is not None:
+                params["name"] = after
+            rbx.restore_checkpoint(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -3747,6 +3775,10 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("                ReplicatedStorage; optional name overrides the default)")
             print("  run_luau <code>")
             print("              - run arbitrary Luau code in Studio and display output")
+            print("  save_checkpoint [name] [path]")
+            print("              - snapshot scene state at path (defaults to Workspace)")
+            print("  restore_checkpoint [name]")
+            print("              - restore scene state from a named checkpoint")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")
@@ -3887,6 +3919,22 @@ def main(argv=None):
     parser.add_argument(
         "--code", default=None,
         help="Luau code snippet for --run-luau-once",
+    )
+    parser.add_argument(
+        "--save-checkpoint-once", action="store_true",
+        help="wait for the plugin to connect, save a scene checkpoint, report, then exit",
+    )
+    parser.add_argument(
+        "--restore-checkpoint-once", action="store_true",
+        help="wait for the plugin to connect, restore a scene checkpoint, report, then exit",
+    )
+    parser.add_argument(
+        "--checkpoint-name", default=None,
+        help="checkpoint name for --save-checkpoint-once and --restore-checkpoint-once",
+    )
+    parser.add_argument(
+        "--checkpoint-target", default=None,
+        help="target path for --save-checkpoint-once (defaults to Workspace)",
     )
     parser.add_argument(
         "--modify-script-once", action="store_true",
@@ -4066,6 +4114,22 @@ def main(argv=None):
             if args.code:
                 params["code"] = args.code
             return 0 if rbx.run_luau(params, timeout=args.request_timeout) else 4
+        if args.save_checkpoint_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(SAVE_CHECKPOINT_DEFAULT_PARAMS)
+            if args.checkpoint_name:
+                params["name"] = args.checkpoint_name
+            if args.checkpoint_target:
+                params["target_path"] = args.checkpoint_target
+            return 0 if rbx.save_checkpoint(params, timeout=args.request_timeout) else 4
+        if args.restore_checkpoint_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(RESTORE_CHECKPOINT_DEFAULT_PARAMS)
+            if args.checkpoint_name:
+                params["name"] = args.checkpoint_name
+            return 0 if rbx.restore_checkpoint(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

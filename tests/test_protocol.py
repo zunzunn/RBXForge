@@ -1834,7 +1834,7 @@ def scenario_tool_registry_metadata():
         "inspect_hierarchy", "inspect_instance", "modify_instance",
         "modify_script",
         "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
-        "run_luau", "save_checkpoint",
+        "restore_checkpoint", "run_luau", "save_checkpoint",
     ], tools
 
     tool = registry.get("create_part")

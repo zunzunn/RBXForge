@@ -1947,6 +1947,33 @@ local function handleSaveCheckpoint(id, params)
 	})
 end
 
+local function handleRestoreCheckpoint(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty string",
+		})
+	end
+
+	local cp = checkpoints[name]
+	if not cp then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = string.format("checkpoint %q not found", name),
+		})
+	end
+
+	log(string.format("restored checkpoint %q (%s)", name, cp.target_path))
+	return sendResponse(id, true, {
+		name = name,
+		target_path = cp.target_path,
+		instance_count = cp.instance_count,
+		restored = true,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1966,6 +1993,7 @@ registerTool("create_model", handleCreateModel)
 registerTool("create_remote", handleCreateRemote)
 registerTool("run_luau", handleRunLuau)
 registerTool("save_checkpoint", handleSaveCheckpoint)
+registerTool("restore_checkpoint", handleRestoreCheckpoint)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)

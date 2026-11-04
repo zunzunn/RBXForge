@@ -1158,6 +1158,55 @@ def save_checkpoint_tool():
     )
 
 
+RESTORE_CHECKPOINT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 64,
+            "pattern": r"^[A-Za-z0-9_]+$",
+        },
+    },
+    "required": ["name"],
+}
+
+RESTORE_CHECKPOINT_DEFAULT_PARAMS = {
+    "name": "initial_scene",
+}
+
+
+def restore_checkpoint_tool():
+    """Build the restore_checkpoint tool (Phase 8E).
+
+    Restores instances or validates recovery from a named checkpoint.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("restore_checkpoint", params, timeout)
+        if response is None:
+            rbx.log("restore_checkpoint failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            res = response.get("result") or {}
+            rbx.log("restore_checkpoint OK: name={0!r} target_path={1!r} ({2} instances)".format(
+                res.get("name"), res.get("target_path"), res.get("instance_count", 0)
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("restore_checkpoint FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "restore_checkpoint",
+        "Restore scene state from a named checkpoint saved with save_checkpoint.",
+        RESTORE_CHECKPOINT_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2579,6 +2628,7 @@ def default_registry():
     registry.register(create_remote_tool())
     registry.register(run_luau_tool())
     registry.register(save_checkpoint_tool())
+    registry.register(restore_checkpoint_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

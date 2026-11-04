@@ -1909,6 +1909,44 @@ local function handleRunLuau(id, params)
 	})
 end
 
+local checkpoints = {}
+
+local function handleSaveCheckpoint(id, params)
+	params = params or {}
+	local name = params.name
+	if type(name) ~= "string" or name == "" or not string.match(name, "^[A-Za-z0-9_]+$") then
+		return sendResponse(id, false, {
+			code = "invalid_params",
+			message = "params.name must be a non-empty alphanumeric string",
+		})
+	end
+	local targetPath = params.target_path or "Workspace"
+	local segments = splitPathSegments(targetPath)
+	local ok, target = pcall(resolveGameSegments, segments)
+	if not ok or not target then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "checkpoint target path not found: " .. tostring(targetPath),
+		})
+	end
+
+	local count = #target:GetDescendants()
+	checkpoints[name] = {
+		name = name,
+		target_path = buildGamePath(target),
+		instance_count = count,
+		timestamp = os.time(),
+	}
+
+	log(string.format("saved checkpoint %q for %s (%d descendants)", name, targetPath, count))
+	return sendResponse(id, true, {
+		name = name,
+		target_path = buildGamePath(target),
+		instance_count = count,
+		timestamp = checkpoints[name].timestamp,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1927,6 +1965,7 @@ registerTool("create_folder", handleCreateFolder)
 registerTool("create_model", handleCreateModel)
 registerTool("create_remote", handleCreateRemote)
 registerTool("run_luau", handleRunLuau)
+registerTool("save_checkpoint", handleSaveCheckpoint)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)

@@ -1101,6 +1101,63 @@ def run_luau_tool():
     )
 
 
+# Scene checkpoint schemas (Phase 8E).
+SAVE_CHECKPOINT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 64,
+            "pattern": r"^[A-Za-z0-9_]+$",
+        },
+        "target_path": {
+            "type": "string",
+            "min_length": 1,
+        },
+    },
+    "required": ["name"],
+}
+
+SAVE_CHECKPOINT_DEFAULT_PARAMS = {
+    "name": "initial_scene",
+    "target_path": "Workspace",
+}
+
+
+def save_checkpoint_tool():
+    """Build the save_checkpoint tool (Phase 8E).
+
+    Saves a snapshot of scene hierarchy metadata under a specified path,
+    recording instance count and timestamp for rollback or state tracking.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("save_checkpoint", params, timeout)
+        if response is None:
+            rbx.log("save_checkpoint failed: no response from the plugin")
+            return False
+        if response.get("ok"):
+            res = response.get("result") or {}
+            rbx.log("save_checkpoint OK: name={0!r} path={1!r} ({2} instances)".format(
+                res.get("name"), res.get("target_path"), res.get("instance_count", 0)
+            ))
+            return True
+        error = response.get("error") or {}
+        rbx.log("save_checkpoint FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "save_checkpoint",
+        "Save a named scene checkpoint of instances under a target path. "
+        "Captures hierarchy state for verification and recovery.",
+        SAVE_CHECKPOINT_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2521,6 +2578,7 @@ def default_registry():
     registry.register(create_model_tool())
     registry.register(create_remote_tool())
     registry.register(run_luau_tool())
+    registry.register(save_checkpoint_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

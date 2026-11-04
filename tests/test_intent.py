@@ -310,6 +310,28 @@ def scenario_run_luau_intent():
     print("OK  evaluate luau intent decomposes into run_luau step")
 
 
+def scenario_checkpoint_intent():
+    """Checkpoint save and restore requests decompose into save_checkpoint and restore_checkpoint actions."""
+    output_save = intent.decompose_intent("save a checkpoint named arena_setup", {})
+    res_save = output_save["result"]
+    assert res_save["action"] == "build", res_save
+    actions_save = res_save["required_actions"]
+    assert len(actions_save) == 1, actions_save
+    assert actions_save[0]["tool"] == "save_checkpoint", actions_save
+    assert actions_save[0]["arguments"]["name"] == "arena_setup", actions_save
+    assert res_save["unsupported_capabilities"] == []
+
+    output_restore = intent.decompose_intent("restore checkpoint called arena_setup", {})
+    res_restore = output_restore["result"]
+    assert res_restore["action"] == "edit", res_restore
+    actions_restore = res_restore["required_actions"]
+    assert len(actions_restore) == 1, actions_restore
+    assert actions_restore[0]["tool"] == "restore_checkpoint", actions_restore
+    assert actions_restore[0]["arguments"]["name"] == "arena_setup", actions_restore
+    assert res_restore["unsupported_capabilities"] == []
+    print("OK  checkpoint save and restore intents decompose into checkpoint steps")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -322,6 +344,7 @@ def main():
     scenario_modify_script_intent()
     scenario_create_remote_intent()
     scenario_run_luau_intent()
+    scenario_checkpoint_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

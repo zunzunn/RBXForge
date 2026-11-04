@@ -288,6 +288,9 @@ def _extract_target(tokens):
     # Then check luau keywords
     if "luau" in tokens or "evaluate" in tokens or "eval" in tokens:
         return "luau"
+    # Then check checkpoint keywords
+    if "checkpoint" in tokens or "checkpoints" in tokens or "snapshot" in tokens or "snapshots" in tokens:
+        return "checkpoint"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -486,6 +489,11 @@ def classify_intent(request):
     if target == "luau":
         return {"action": "query", "target": "luau", "reference": None,
                 "modifiers": modifiers, "confidence": 0.9}
+
+    if target == "checkpoint":
+        action = "edit" if any(t in ("restore", "revert", "rollback", "load") for t in tokens) else "build"
+        return {"action": action, "target": "checkpoint", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an
     # existing reference is implied and no new structure type is given.
@@ -781,6 +789,52 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["code snippet executed and output returned"],
                 "unsupported_capabilities": [],
                 "note": "Ready to execute Luau snippet using run_luau step.",
+            },
+        }
+
+    if target == "checkpoint":
+        cp_name = "initial_scene"
+        m = re.search(r"(?:named|called)\s+([A-Za-z0-9_]+)", request, re.IGNORECASE)
+        if m:
+            cp_name = m.group(1)
+        is_restore = action == "edit" or any(t in ("restore", "revert", "rollback", "load") for t in tokens)
+        if is_restore:
+            actions = [
+                {
+                    "tool": "restore_checkpoint",
+                    "arguments": {"name": cp_name},
+                    "reason": "Restore scene hierarchy from named checkpoint",
+                    "depends_on": [],
+                }
+            ]
+            note = "Ready to restore scene from checkpoint."
+            crit = ["scene restored to checkpoint state"]
+        else:
+            actions = [
+                {
+                    "tool": "save_checkpoint",
+                    "arguments": {
+                        "name": cp_name,
+                        "target_path": "Workspace",
+                    },
+                    "reason": "Save scene hierarchy state to named checkpoint",
+                    "depends_on": [],
+                }
+            ]
+            note = "Ready to save scene checkpoint."
+            crit = ["checkpoint snapshot saved"]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "edit" if is_restore else "build",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": [],
+                "verification_criteria": crit,
+                "unsupported_capabilities": [],
+                "note": note,
             },
         }
 

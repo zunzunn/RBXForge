@@ -297,6 +297,19 @@ def scenario_create_remote_intent():
     print("OK  create remote intent decomposes into create_remote step")
 
 
+def scenario_run_luau_intent():
+    """Luau code evaluation requests decompose into run_luau query action."""
+    output = intent.decompose_intent('evaluate luau snippet code: "print(game.PlaceId)"', {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "run_luau", actions
+    assert actions[0]["arguments"]["code"] == "print(game.PlaceId)", actions
+    assert res["unsupported_capabilities"] == []
+    print("OK  evaluate luau intent decomposes into run_luau step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -308,6 +321,7 @@ def main():
     scenario_folder_and_model_intent()
     scenario_modify_script_intent()
     scenario_create_remote_intent()
+    scenario_run_luau_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

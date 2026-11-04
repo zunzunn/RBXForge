@@ -285,6 +285,9 @@ def _extract_target(tokens):
     # Then check remote keywords
     if "remote" in tokens or "remoteevent" in tokens or "remotefunction" in tokens or "remotes" in tokens:
         return "remote"
+    # Then check luau keywords
+    if "luau" in tokens or "evaluate" in tokens or "eval" in tokens:
+        return "luau"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -479,6 +482,10 @@ def classify_intent(request):
     target = _extract_target(tokens)
     style = _extract_style(tokens)
     modifiers = [k for k in style if k != "size_factor"]
+
+    if target == "luau":
+        return {"action": "query", "target": "luau", "reference": None,
+                "modifiers": modifiers, "confidence": 0.9}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an
     # existing reference is implied and no new structure type is given.
@@ -743,6 +750,37 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["created remote exists at target path"],
                 "unsupported_capabilities": [],
                 "note": "Ready to create remote using create_remote step.",
+            },
+        }
+
+    if target == "luau":
+        code = "return #workspace:GetChildren()"
+        m = re.search(r"(?:code|snippet|run|eval|evaluate)\s*[:=]?\s*[\"']([^\"']+)[\"']", request)
+        if m:
+            code = m.group(1)
+        actions = [
+            {
+                "tool": "run_luau",
+                "arguments": {
+                    "code": code,
+                    "description": "Execute Luau snippet in Studio",
+                },
+                "reason": "Execute Luau query or code in Roblox Studio",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": [],
+                "verification_criteria": ["code snippet executed and output returned"],
+                "unsupported_capabilities": [],
+                "note": "Ready to execute Luau snippet using run_luau step.",
             },
         }
 

@@ -2380,6 +2380,8 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "modify_instance",
     "modify_script",
     "run_luau",
+    "save_checkpoint",
+    "restore_checkpoint",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",

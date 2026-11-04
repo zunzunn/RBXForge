@@ -1648,6 +1648,86 @@ def scenario_run_luau_failure():
             proc.proc.kill()
 
 
+def scenario_save_checkpoint_success():
+    """--save-checkpoint-once must wait for the plugin, send a save_checkpoint request,
+    accept a success response, and exit 0."""
+    proc = Proc("--save-checkpoint-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "save_checkpoint", req
+        assert req["payload"]["params"]["name"] == "initial_scene", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "name": "initial_scene",
+                    "target_path": "Workspace",
+                    "instance_count": 15,
+                    "timestamp": 1234567,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("save_checkpoint OK"), proc._output()
+        print("OK  save_checkpoint request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_restore_checkpoint_success():
+    """--restore-checkpoint-once must wait for the plugin, send a restore_checkpoint request,
+    accept a success response, and exit 0."""
+    proc = Proc("--restore-checkpoint-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "restore_checkpoint", req
+        assert req["payload"]["params"]["name"] == "initial_scene", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "name": "initial_scene",
+                    "target_path": "Workspace",
+                    "instance_count": 15,
+                    "restored": True,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("restore_checkpoint OK"), proc._output()
+        print("OK  restore_checkpoint request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -1787,6 +1867,31 @@ def scenario_interactive_run_luau_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes run_luau (not 'unknown command')")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_checkpoints_registered():
+    """The interactive REPL must recognize save_checkpoint and restore_checkpoint."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"save_checkpoint\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute save_checkpoint")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        proc.proc.stdin.write(b"restore_checkpoint\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute restore_checkpoint")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes save_checkpoint and restore_checkpoint")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -2581,6 +2686,36 @@ def scenario_run_luau_validation():
     assert ok is True, ok
     assert rbx.requests == [("run_luau", valid)], rbx.requests
     print("OK  run_luau schema: required code validation")
+
+
+def scenario_checkpoint_validation():
+    """save_checkpoint and restore_checkpoint validate name and target_path."""
+    mod = load_cli_module()
+    save_tool = mod.default_registry().get("save_checkpoint")
+    restore_tool = mod.default_registry().get("restore_checkpoint")
+
+    assert save_tool.input_schema["required"] == ["name"]
+    assert restore_tool.input_schema["required"] == ["name"]
+
+    save_tool.validate(dict(mod.SAVE_CHECKPOINT_DEFAULT_PARAMS))
+    restore_tool.validate(dict(mod.RESTORE_CHECKPOINT_DEFAULT_PARAMS))
+
+    for bad in ({}, {"name": ""}, {"name": "invalid name!"}, {"name": 123}):
+        try:
+            save_tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("save_checkpoint accepted: {0!r}".format(bad))
+
+        try:
+            restore_tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("restore_checkpoint accepted: {0!r}".format(bad))
+
+    print("OK  save_checkpoint and restore_checkpoint schema validation")
 
 
 def scenario_modify_instance_validation():
@@ -3564,6 +3699,7 @@ def main():
     scenario_create_model_validation()
     scenario_create_remote_validation()
     scenario_run_luau_validation()
+    scenario_checkpoint_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()
@@ -3596,6 +3732,8 @@ def main():
     scenario_create_remote_failure()
     scenario_run_luau_success()
     scenario_run_luau_failure()
+    scenario_save_checkpoint_success()
+    scenario_restore_checkpoint_success()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
@@ -3624,6 +3762,7 @@ def main():
     scenario_interactive_create_model_registered()
     scenario_interactive_create_remote_registered()
     scenario_interactive_run_luau_registered()
+    scenario_interactive_checkpoints_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

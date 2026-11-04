@@ -851,6 +851,25 @@ def remote_call():
     return json.dumps({"tool": "create_remote", "arguments": valid_remote_arguments()})
 
 
+def valid_run_luau_arguments():
+    return {"code": "return #workspace:GetChildren()", "description": "Count workspace children"}
+
+
+def run_luau_call(code=None):
+    args = {"code": code} if code else valid_run_luau_arguments()
+    return json.dumps({"tool": "run_luau", "arguments": args})
+
+
+def ok_run_luau_response(output="42", execution_time_ms=0.5):
+    return {
+        "ok": True,
+        "result": {
+            "output": output,
+            "execution_time_ms": execution_time_ms,
+        },
+    }
+
+
 # --------------------------------------------------------------------------- #
 # Phase 4D: bounded multi-step loop scenarios
 # --------------------------------------------------------------------------- #
@@ -898,6 +917,38 @@ def scenario_multistep_find_then_inspect_then_report():
     assert "find_instances" in tool_result_messages[0]["content"], tool_result_messages[0]
     assert '"Baseplate"' in tool_result_messages[0]["content"], tool_result_messages[0]
     print("OK  multi-step: find_instances -> bounded result -> inspect_instance -> report")
+
+
+def scenario_multistep_run_luau_then_report():
+    """Phase 6E: run_luau executes arbitrary Luau code in Studio as a query
+    tool and its evaluated output is fed back into the reasoning loop."""
+    mod = load_agent_module()
+    provider = SequenceProvider([
+        run_luau_call(),
+        json.dumps({"message": "Workspace has 42 child instances."}),
+    ])
+    rbx = MultiFakeRBX({
+        "run_luau": ok_run_luau_response(output="42"),
+    })
+    agent = make_agent(provider, rbx=rbx)
+
+    result = agent.run("how many children are in workspace?")
+    assert result.ok is True, result
+    assert result.error is None, result
+    assert result.tool is None, result
+    assert "Workspace has 42 child instances." in result.message, result
+    assert [step["tool"] for step in result.steps] == ["run_luau"], result.steps
+    assert result.steps[0]["ok"] is True, result.steps
+    assert rbx.requests == [("run_luau", valid_run_luau_arguments())], rbx.requests
+
+    calls = provider.chat_calls
+    assert len(calls) == 2, len(calls)
+    tool_result_messages = [
+        m for m in calls[1][0] if m["role"] == "user" and m["content"].startswith("Tool call #")
+    ]
+    assert tool_result_messages, calls[1][0]
+    assert "run_luau" in tool_result_messages[0]["content"], tool_result_messages[0]
+    print("OK  multi-step: run_luau -> output fed to agent -> report")
 
 
 def scenario_multistep_inspect_then_create_part():
@@ -3272,6 +3323,7 @@ def main():
     scenario_agent_from_env_mock()
     scenario_regression_vec3_format_guidance()
     scenario_multistep_find_then_inspect_then_report()
+    scenario_multistep_run_luau_then_report()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

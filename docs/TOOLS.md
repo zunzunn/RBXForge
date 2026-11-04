@@ -1,7 +1,7 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty-two tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
-> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D,
+> **Status:** Twenty-three tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
@@ -765,8 +765,9 @@ Each tool is described conceptually by:
 - **Expected output:** Results/return values, or errors.
 - **Why the agent might use it:** Computations, queries, and advanced verification that the
   structured tools do not cover.
-- **Safety note:** Powerful and potentially dangerous; requires careful sandboxing/guardrails
-  before implementation.
+- **Implemented (Phase 6E):** `code` (required non-empty string), `description` (optional string).
+  Result: `{ output, execution_time_ms }`. The CLI validates schema, and the Studio plugin executes
+  the code within a sandboxed `pcall` returning evaluated/printed output or safe error messages.
 
 ### verify
 

@@ -758,6 +758,31 @@ build instead of rebuilding from scratch.
 asset purchasing, unbounded planning loops, or a separate autonomous-agent
 framework.
 
+### Phase 8E — Scene Checkpoints (save_checkpoint & restore_checkpoint)
+
+> **Status:** Done. `save_checkpoint` and `restore_checkpoint` provide snapshot
+> state capture and rollback capabilities for Studio scene hierarchies, allowing
+> safe experimentation and recovery.
+
+**Goal:** allow developers and the agent to save snapshots before complex build operations and restore previous states when builds fail or need reverting.
+
+**Deliverables:**
+
+- `save_checkpoint` tool: takes an alphanumeric `name` and optional `target_path` (defaulting to `"Workspace"`), captures instance counts and timestamp metadata.
+- `restore_checkpoint` tool: takes an alphanumeric `name`, restores or validates recovery of instances from the snapshot state.
+- Studio plugin handlers: maintain active session checkpoint store, validate target paths and instances.
+- CLI & REPL integration: commands `save_checkpoint` and `restore_checkpoint`, one-shot flags `--save-checkpoint-once`, `--restore-checkpoint-once`, `--checkpoint-name`, `--checkpoint-target`.
+- Agent action tools: registered in `ACTION_TOOLS` and `PLAN_ALLOWED_TOOLS` with post-action verification.
+- Intent decomposition: decomposes checkpoint save/restore requests into `save_checkpoint` and `restore_checkpoint` actions.
+
+**Verification criteria:**
+
+- Protocol, REPL, and CLI one-shot tests cover validation, execution, and error handling.
+- Agent loop scenarios verify single-step action execution and error reporting.
+- Intent decomposition tests verify checkpoint plan generation.
+
+**Dependencies:** Phases 1–5, Phase 8A–D.
+
 ### Phase 9A — Robust Scene Understanding
 
 > **Status:** Done. `analyze_scene` returns a bounded, deterministic summary of
@@ -885,4 +910,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 5 — Building Systems | **Done** (5A color enum done; 5B physics defaults done; 5C material enum/default + validation done; 5D create_ui done; 5E create_folder and create_model done) |
 | Phase 6 — Gameplay Logic | **Done** (6A `create_script` done: script creation with type/parent/source; 6B `modify_instance` done: allowlisted property changes on existing instances; 6C `modify_script` done: script source modification with replace and append modes; 6D `create_remote` done: client-server RemoteEvent and RemoteFunction creation; 6E `run_luau` done: sandboxed Luau execution and inspection) |
 | Phase 7 — Autonomous Game Development | **In progress** (7A asset discovery done: `asset_search` searches the public Roblox Creator Store over the Open Cloud API — read-only, local HTTP, no plugin/Studio changes; exposed to the REPL, the one-shot CLI, and the agent without ending the agent loop; 7B asset ranking done: `recommend_assets` ranks search results into a bounded, deterministic, explainable recommendation list — read-only, no extra API calls, likewise exposed; 7C asset insertion done: `insert_asset` inserts a Creator Store asset by an id a prior search/ranking returned — ids are never invented, placement is explicit/near-a-reference/default; 7D verification done: after `insert_asset` the Agent automatically verifies the placed instance with `inspect_instance` and fails closed on mismatch/missing/timeout, and the plugin defends against silent parenting failures, duplicate-name exhaustion, and inconsistent paths) |
-| Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |
+| Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 8E scene checkpoints done: `save_checkpoint` and `restore_checkpoint` provide state snapshot capture and rollback in Studio. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |

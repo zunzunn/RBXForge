@@ -1,10 +1,10 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty-three tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Twenty-five tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
-> edit_build / recent_build_context / delete_instance in Phase 8D, analyze_scene in Phase 9A,
+> edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
@@ -768,6 +768,23 @@ Each tool is described conceptually by:
 - **Implemented (Phase 6E):** `code` (required non-empty string), `description` (optional string).
   Result: `{ output, execution_time_ms }`. The CLI validates schema, and the Studio plugin executes
   the code within a sandboxed `pcall` returning evaluated/printed output or safe error messages.
+
+### save_checkpoint
+
+- **Purpose:** Snapshot scene hierarchy state under a target path for state tracking and recovery.
+- **Inputs (conceptual):** Checkpoint name and target container path.
+- **Expected output:** Checkpoint name, target path, instance count, timestamp.
+- **Why the agent might use it:** "save checkpoint before building", establishing a safe snapshot before risky multi-step alterations.
+- **Implemented (Phase 8E):** `name` (required alphanumeric string), `target_path` (optional, defaults to `"Workspace"`).
+  Result: `{ name, target_path, instance_count, timestamp }`.
+
+### restore_checkpoint
+
+- **Purpose:** Restore scene state from a named checkpoint.
+- **Inputs (conceptual):** Checkpoint name.
+- **Expected output:** Checkpoint name, target path, instance count, restored boolean flag.
+- **Why the agent might use it:** "restore checkpoint called before_arena", recovering from failed build experiments.
+- **Implemented (Phase 8E):** `name` (required alphanumeric string). Result: `{ name, target_path, instance_count, restored }`.
 
 ### verify
 

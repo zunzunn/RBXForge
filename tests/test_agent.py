@@ -991,6 +991,48 @@ def scenario_multistep_run_luau_then_report():
     print("OK  multi-step: run_luau -> output fed to agent -> report")
 
 
+def scenario_agent_verified_asset_recommendation():
+    """Phase 7E: agent can call recommend_assets with verified_only filter and use results."""
+    mod = load_agent_module()
+    rec_call = json.dumps({
+        "tool": "recommend_assets",
+        "arguments": {"query": "shop", "verified_only": True},
+    })
+    final_msg = json.dumps({"message": "I found a verified shop model from a trusted creator."})
+    provider = SequenceProvider([rec_call, final_msg])
+
+    class MockAssetClient:
+        def search(self, **kwargs):
+            assert kwargs.get("verified_only") is True
+            return {
+                "query": kwargs.get("query"),
+                "asset_type": kwargs.get("asset_type"),
+                "max_results": 5,
+                "count": 1,
+                "total": 1,
+                "truncated": False,
+                "results": [
+                    {
+                        "asset_id": "9999",
+                        "name": "Verified Medieval Shop",
+                        "asset_type": "Model",
+                        "creator": "OfficialDev",
+                        "has_verified_badge": True,
+                    }
+                ],
+            }
+
+    rbx = MultiFakeRBX({})
+    rbx.assets = lambda: MockAssetClient()
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("find a verified shop model")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "trusted creator" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["recommend_assets"], result.steps
+    print("OK  agent executes recommend_assets with verified_only filter and reports answer")
+
+
 def scenario_multistep_inspect_then_create_part():
     """The model must be able to inspect an object and then execute create_part
     using the gathered context; the loop permits one optional inspect_instance
@@ -3413,6 +3455,7 @@ def main():
     scenario_regression_vec3_format_guidance()
     scenario_multistep_find_then_inspect_then_report()
     scenario_multistep_run_luau_then_report()
+    scenario_agent_verified_asset_recommendation()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

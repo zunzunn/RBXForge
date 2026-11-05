@@ -38,7 +38,7 @@ roblox_assets = mod.roblox_assets
 
 
 def result(asset_id, name, asset_type="Model", creator="Roblox", description=None,
-           rating=None, sales_count=None, favorite_count=None):
+           rating=None, sales_count=None, favorite_count=None, has_verified_badge=None):
     """A result dict in the parsed Phase 7A shape (nothing else)."""
     entry = {
         "asset_id": str(asset_id),
@@ -54,6 +54,8 @@ def result(asset_id, name, asset_type="Model", creator="Roblox", description=Non
         entry["sales_count"] = sales_count
     if favorite_count is not None:
         entry["favorite_count"] = favorite_count
+    if has_verified_badge is not None:
+        entry["has_verified_badge"] = has_verified_badge
     return entry
 
 
@@ -283,6 +285,42 @@ def scenario_ranking_error_hierarchy():
     print("OK  RankingError subclasses AssetError (unified asset error handling)")
 
 
+def scenario_verified_creator_scoring():
+    results = [
+        result(1, "Castle Model", description="medieval fort"),
+        result(2, "Castle Model", description="medieval fort", has_verified_badge=True),
+    ]
+    ranked = mod.rank_assets(results, "castle model")
+    # Both have the same base score; #2 has verified badge (+3)
+    assert score_of(ranked, "2") == score_of(ranked, "1") + mod.VERIFIED_CREATOR_BONUS
+    assert "verified creator badge" in rank_of(ranked, "2")[REASON]
+    print("OK  verified creator badge adds bonus and appears in reason")
+
+
+def scenario_verified_only_and_min_rating_filtering():
+    results = [
+        result(1, "Unverified Low", rating=2.5),
+        result(2, "Verified Low", rating=2.5, has_verified_badge=True),
+        result(3, "Unverified High", rating=4.8),
+        result(4, "Verified High", rating=4.9, has_verified_badge=True),
+    ]
+    # verified_only=True filters out 1 and 3
+    v_ranked = mod.rank_assets(results, "low high", verified_only=True)
+    v_ids = ranked_by_id(v_ranked)
+    assert set(v_ids) == {"2", "4"}, v_ids
+
+    # min_rating=4.0 filters out 1 and 2
+    r_ranked = mod.rank_assets(results, "low high", min_rating=4.0)
+    r_ids = ranked_by_id(r_ranked)
+    assert set(r_ids) == {"3", "4"}, r_ids
+
+    # Combined filters: only 4 passes
+    both = mod.rank_assets(results, "low high", verified_only=True, min_rating=4.0)
+    b_ids = ranked_by_id(both)
+    assert b_ids == ["4"], b_ids
+    print("OK  verified_only and min_rating filter results cleanly")
+
+
 # --------------------------------------------------------------------------- #
 # Runner
 # --------------------------------------------------------------------------- #
@@ -301,6 +339,8 @@ def main():
     scenario_ranking_type_and_creator_bias()
     scenario_ranking_explicit_asset_type_flag()
     scenario_ranking_error_hierarchy()
+    scenario_verified_creator_scoring()
+    scenario_verified_only_and_min_rating_filtering()
     print("\nAll ranking scenarios passed.")
 
 

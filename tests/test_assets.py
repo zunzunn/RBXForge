@@ -645,6 +645,31 @@ def scenario_search_per_call_timeout():
     print("OK  per-call timeout override bounds the request; non-positive values rejected")
 
 
+def scenario_asset_search_verified_filter():
+    mod = assets_mod
+    body = {
+        "creatorStoreAssets": [
+            {
+                "asset": {"assetId": "1001", "name": "Basic Sword", "rating": 3.0},
+                "creator": {"name": "RegularCreator", "hasVerifiedBadge": False},
+            },
+            {
+                "asset": {"assetId": "1002", "name": "Pro Sword", "rating": 4.5},
+                "creator": {"name": "VerifiedCreator", "hasVerifiedBadge": True},
+            },
+        ]
+    }
+    with FakeStoreServer(body=body) as server:
+        client = client_for(server.port)
+        v_res = client.search("sword", verified_only=True)
+        assert [a["asset_id"] for a in v_res["results"]] == ["1002"], v_res
+        r_res = client.search("sword", min_rating=4.0)
+        assert [a["asset_id"] for a in r_res["results"]] == ["1002"], r_res
+        all_res = client.search("sword")
+        assert [a["asset_id"] for a in all_res["results"]] == ["1001", "1002"], all_res
+    print("OK  asset_search verified_only and min_rating filtering")
+
+
 # --------------------------------------------------------------------------- #
 # Registry + tool layer (cli/rbxforge.py)
 # --------------------------------------------------------------------------- #
@@ -660,7 +685,9 @@ def scenario_registry_exposes_asset_search():
     schema = tool.input_schema
     assert schema["type"] == "object"
     assert schema["required"] == ["query"], schema
-    assert set(schema["properties"]) == {"query", "asset_type", "max_results"}, schema
+    assert set(schema["properties"]) == {
+        "query", "asset_type", "max_results", "verified_only", "min_rating",
+    }, schema
     assert schema["properties"]["asset_type"]["enum"] == assets_mod.ASSET_TYPES
     assert schema["properties"]["max_results"] == {
         "type": "number", "integer": True, "minimum": 1, "maximum": mod.MAX_ASSET_RESULTS,
@@ -681,7 +708,7 @@ def scenario_registry_exposes_recommend():
     assert schema["type"] == "object"
     assert schema["required"] == ["query"], schema
     assert set(schema["properties"]) == {
-        "query", "asset_type", "creator", "max_results", "limit",
+        "query", "asset_type", "creator", "max_results", "limit", "verified_only", "min_rating",
     }, schema
     assert schema["properties"]["asset_type"]["enum"] == assets_mod.ASSET_TYPES
     assert schema["properties"]["max_results"]["maximum"] == mod.MAX_ASSET_RESULTS
@@ -1367,6 +1394,7 @@ def main():
     scenario_search_rate_limit()
     scenario_search_connection_and_timeout()
     scenario_search_per_call_timeout()
+    scenario_asset_search_verified_filter()
     scenario_registry_exposes_asset_search()
     scenario_registry_exposes_recommend()
     scenario_tool_execution_injected_client()

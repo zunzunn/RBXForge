@@ -84,6 +84,7 @@ CREATOR_TOKEN_HIT = 1       # a query token appears in the creator name
 USAGE_PRESENT_BONUS = 1     # any positive usage metadata (rating > 0, sales, favorites)
 HIGH_RATING_BONUS = 2       # rating >= HIGH_RATING_THRESHOLD
 HIGH_RATING_THRESHOLD = 4.0
+VERIFIED_CREATOR_BONUS = 3  # creator carries verified badge (Phase 7E)
 
 #: Deterministic tiebreak used after the primary (descending) score.
 TIEBREAK_STRATEGY = "score (descending), then asset name, then asset id"
@@ -272,6 +273,17 @@ def _score_asset(asset, query_text, tokens, asset_type_explicit, creator_explici
         score += usage["bonus"]
         signals["usage"] = usage["detail"]
 
+    # Creator verification bonus (Phase 7E).
+    creator_val = asset.get("creator")
+    has_badge = False
+    if isinstance(creator_val, dict) and creator_val.get("has_verified_badge"):
+        has_badge = True
+    elif asset.get("has_verified_badge"):
+        has_badge = True
+    if has_badge:
+        score += VERIFIED_CREATOR_BONUS
+        signals["verified_creator"] = True
+
     return score, signals
 
 
@@ -292,6 +304,8 @@ def _reason(name, signals):
         parts.append(creator_bit)
     if signals.get("usage"):
         parts.append("usage metadata: {0}".format(signals["usage"]))
+    if signals.get("verified_creator"):
+        parts.append("verified creator badge")
     return "; ".join(parts) if parts else "no matching metadata"
 
 
@@ -312,7 +326,8 @@ def _limit_for(limit):
 
 
 def rank_assets(results, query, asset_type=None, creator=None,
-                limit=DEFAULT_MAX_RECOMMENDATIONS):
+                limit=DEFAULT_MAX_RECOMMENDATIONS, verified_only=False,
+                min_rating=None):
     """Rank ``results`` (from :meth:`roblox_assets.RobloxAssetClient.search`)
     against ``query`` deterministically and return a bounded, explainable set of
     recommendations.
@@ -322,27 +337,8 @@ def rank_assets(results, query, asset_type=None, creator=None,
     ``asset_type`` / ``creator`` are optional filters/hints (``asset_type``
     must be one of :data:`roblox_assets.ASSET_TYPES`). ``limit`` is the bound
     on returned recommendations (clamped to 1..:data:`MAX_RECOMMENDATIONS`).
-
-    Returns a dict::
-
-        {
-            "query": ..., "asset_type": ..., "creator": ...,
-            "evaluated": <number of usable result dicts scored>,
-            "limit": <resolved recommendation cap>,
-            "count": <number of recommendations returned>,
-            "recommendations": [
-                {"rank": 1, "score": N,
-                 "reason": "title matches term(s): shop",
-                 "asset": { ...original result dict... }},
-                ...
-            ],
-            "tiebreak": TIEBREAK_STRATEGY,
-            "note": "read-only ranking ...",
-        }
-
-    Raises :class:`RankingError` for invalid inputs (non-list results, missing
-    / over-long / untokenizable query, unknown ``asset_type``, non-numeric
-    ``limit``). Unusable (non-dict) entries in ``results`` are skipped.
+    ``verified_only`` and ``min_rating`` (Phase 7E) filter out unverified
+    creators or low-rated assets.
     """
     if not isinstance(results, list):
         raise RankingError(
@@ -365,6 +361,20 @@ def rank_assets(results, query, asset_type=None, creator=None,
     for item in results:
         if not isinstance(item, dict):
             continue
+        if verified_only:
+            c = item.get("creator")
+            has_badge = bool((isinstance(c, dict) and c.get("has_verified_badge")) or item.get("has_verified_badge"))
+            if not has_badge:
+                continue
+        if min_rating is not None:
+            r = item.get("rating")
+            if r is None:
+                continue
+            try:
+                if float(r) < float(min_rating):
+                    continue
+            except (ValueError, TypeError):
+                continue
         score, signals = _score_asset(
             item, query_text, tokens, asset_type, creator, type_token_hint
         )

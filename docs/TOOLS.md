@@ -262,12 +262,14 @@ don't resolve.
     `"Model"`, `"Decal"`, `"Plugin"`, `"MeshPart"`, `"Video"`, `"FontFamily"`.
   - `max_results` — optional whole number (`1..20`, default `5`). The request always sends its
     own `maxPageSize`.
+  - `verified_only` — optional boolean (Phase 7E). When true, restricts results to verified creators.
+  - `min_rating` — optional number (Phase 7E, `0.0..5.0`). Minimum asset rating threshold.
 - **Expected output (the tool's structured result, bounded):**
-  - `query`, `asset_type`, `max_results` — echoed inputs
+  - `query`, `asset_type`, `max_results`, `verified_only`, `min_rating` — echoed inputs
   - `count` — number of parsed results; `total` — the API's `totalResults`
   - `truncated` — `true` when more matches exist than were returned
   - `results` — array of `{ asset_id, name, asset_type, creator, creator_id, description,
-    thumbnail_url }` (only fields the API actually provided; the API has no relevance score)
+    thumbnail_url, has_verified_badge, rating, sales_count, favorite_count }`
 - **Failure modes (all logged as `asset_search FAILED: ...` and returned as `False`):** missing or
   invalid configuration (`AssetConfigError`), HTTP errors (`AssetResponseError`), persistent rate
   limiting (`AssetRateLimitError`), unreachable endpoint (`AssetConnectionError`), timeout
@@ -278,10 +280,28 @@ don't resolve.
 - **Non-goals:** no insertion/cloning/downloading/purchasing; no catalog/avatar/Marketplace API;
   no arbitrary URL/HTTP input.
 
-The CLI exposes `asset_search <query> [max_results]` as a REPL command (a trailing integer token
-is parsed as `max_results`) and `--asset-search-once --query <text> [--asset-type TYPE]
-[--max-results N]` as a one-shot flag. One-shot execution is local HTTP, so it does **not** wait
+The CLI exposes `asset_search <query> [max_results]` as a REPL command (supports `--verified`
+and `--min-rating=<num>`) and `--asset-search-once --query <text> [--asset-type TYPE]
+[--max-results N] [--verified-only] [--min-rating N]` as a one-shot flag. One-shot execution is local HTTP, so it does **not** wait
 for the plugin: exit `0` on success, `2` when `--query` is missing, `4` on search failure.
+
+### recommend_assets (Phase 7B / 7E)
+
+- **Purpose:** Rank candidate assets returned by Creator Store search into an ordered,
+  explainable recommendation list for the agent or developer.
+- **Execution model:** local execution over `asset_search` results; makes no extra network or
+  WebSocket calls.
+- **Inputs (schema):**
+  - `query` — required non-empty search query string.
+  - `asset_type` — optional asset category filter (`"Model"`, `"Audio"`, etc.).
+  - `creator` — optional preferred creator username (adds ranking boost).
+  - `max_results` — optional candidate fetch limit (`1..20`, default `5`).
+  - `max_recommendations` — optional output list cap (`1..5`, default `3`).
+  - `verified_only` — optional boolean (Phase 7E). Restricts recommendations to verified creators.
+  - `min_rating` — optional number (Phase 7E, `0.0..5.0`). Filters out assets below rating.
+- **Expected output:** `{ query, asset_type, count, recommendations: [ { asset_id, name, score, reason, creator, has_verified_badge, rating, ... } ] }`.
+- **CLI & REPL:** REPL command `recommend_assets <query> [--verified] [--min-rating=N]` and
+  one-shot `--recommend-assets-once --query <text> [--verified-only] [--min-rating N]`.
 
 ### insert_asset (Phase 7C / 7D)
 

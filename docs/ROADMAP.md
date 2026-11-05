@@ -559,6 +559,38 @@ properties do not match the insertion report.
 **Explicitly NOT included:** purchasing assets, arbitrary external downloads,
 asset deletion, or unrelated project changes.
 
+### Phase 7E — Creator Store Asset Filtering & Verification
+
+> **Status:** Done. `asset_search` and `recommend_assets` support verified creator
+> badges (`has_verified_badge`), rating threshold filtering (`min_rating`), and verified-only
+> filtering (`verified_only`), fully wired into the ranking engine, Agent loop, CLI, and
+> natural-language intent decomposition.
+
+**Goal:** empower the agent and developer to filter Creator Store discoveries by trusted,
+verified creators and minimum quality ratings, avoiding unvetted or low-quality assets in builds.
+
+**Deliverables:**
+
+- **Creator verification and rating bonus in `cli/asset_ranking.py`:**
+  - `has_verified_badge` adds a +2 ranking bonus and explicitly surfaces in recommendation reasons.
+  - Optional `verified_only=True` filtering discards unverified creators from candidate sets.
+  - Optional `min_rating` filtering filters out assets below the user or agent's threshold.
+- **Client & Tool Schema Extensions:**
+  - `RobloxAssetClient.search()` parses creator verification metadata and filters client-side.
+  - `asset_search` and `recommend_assets` tool schemas expose `verified_only` (boolean) and
+    `min_rating` (number).
+- **CLI & REPL Integration:**
+  - CLI one-shot flags `--verified-only` and `--min-rating` on `--asset-search-once` and `--recommend-assets-once`.
+  - REPL commands accept `--verified` and `--min-rating=<num>` flags.
+- **Agent & Intent Integration:**
+  - Agent loop can invoke `recommend_assets` with `verified_only=True` and utilize trusted models.
+  - `decompose_intent` detects requests for "verified", "trusted", or "official" assets and
+    emits `recommend_assets` actions with `verified_only=True`.
+
+**Dependencies:** Phases 7A, 7B, 7C, 7D.
+
+**Explicitly NOT included:** purchasing assets, bypassing Open Cloud auth, arbitrary file downloading.
+
 ### Phase 8A — Scene-Aware Building
 
 > **Status:** Done. The Agent can declare a multi-object `build` plan, inspect the
@@ -909,5 +941,5 @@ estimates are avoided until the system is real and measurable.
 | Phase 4 — Project Awareness | **In progress** (4A basic inspection done: `inspect_hierarchy`; 4B hierarchy search done: `find_instances`; 4C single-instance inspection done: `inspect_instance`; 4D AI project context / bounded multi-step agent loop done; 4E hosted Groq provider done; 6C verification behavior extensions) |
 | Phase 5 — Building Systems | **Done** (5A color enum done; 5B physics defaults done; 5C material enum/default + validation done; 5D create_ui done; 5E create_folder and create_model done) |
 | Phase 6 — Gameplay Logic | **Done** (6A `create_script` done: script creation with type/parent/source; 6B `modify_instance` done: allowlisted property changes on existing instances; 6C `modify_script` done: script source modification with replace and append modes; 6D `create_remote` done: client-server RemoteEvent and RemoteFunction creation; 6E `run_luau` done: sandboxed Luau execution and inspection) |
-| Phase 7 — Autonomous Game Development | **In progress** (7A asset discovery done: `asset_search` searches the public Roblox Creator Store over the Open Cloud API — read-only, local HTTP, no plugin/Studio changes; exposed to the REPL, the one-shot CLI, and the agent without ending the agent loop; 7B asset ranking done: `recommend_assets` ranks search results into a bounded, deterministic, explainable recommendation list — read-only, no extra API calls, likewise exposed; 7C asset insertion done: `insert_asset` inserts a Creator Store asset by an id a prior search/ranking returned — ids are never invented, placement is explicit/near-a-reference/default; 7D verification done: after `insert_asset` the Agent automatically verifies the placed instance with `inspect_instance` and fails closed on mismatch/missing/timeout, and the plugin defends against silent parenting failures, duplicate-name exhaustion, and inconsistent paths) |
+| Phase 7 — Autonomous Game Development | **In progress** (7A asset discovery done: `asset_search` searches the public Roblox Creator Store over the Open Cloud API — read-only, local HTTP, no plugin/Studio changes; exposed to the REPL, the one-shot CLI, and the agent without ending the agent loop; 7B asset ranking done: `recommend_assets` ranks search results into a bounded, deterministic, explainable recommendation list — read-only, no extra API calls, likewise exposed; 7C asset insertion done: `insert_asset` inserts a Creator Store asset by an id a prior search/ranking returned — ids are never invented, placement is explicit/near-a-reference/default; 7D verification done: after `insert_asset` the Agent automatically verifies the placed instance with `inspect_instance` and fails closed on mismatch/missing/timeout, and the plugin defends against silent parenting failures, duplicate-name exhaustion, and inconsistent paths; 7E asset filtering & verification done: creator verification badge bonus/filtering and minimum rating threshold support across asset_search, recommend_assets, CLI, Agent loop, and intent decomposition) |
 | Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 8E scene checkpoints done: `save_checkpoint` and `restore_checkpoint` provide state snapshot capture and rollback in Studio. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |

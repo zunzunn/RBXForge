@@ -252,6 +252,9 @@ def _find_spawn_location(scene_summary):
 
 def _extract_target(tokens):
     """Find a known structure type or asset keyword in the request tokens."""
+    # Check asset search/recommend keywords first
+    if "asset" in tokens or "assets" in tokens:
+        return "asset"
     # First check known structures (shop, house, garage, etc.)
     for name in _STRUCTURES:
         if name in tokens:
@@ -493,6 +496,10 @@ def classify_intent(request):
     if target == "checkpoint":
         action = "edit" if any(t in ("restore", "revert", "rollback", "load") for t in tokens) else "build"
         return {"action": action, "target": "checkpoint", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "asset":
+        return {"action": "query", "target": "asset", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an
@@ -835,6 +842,41 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": crit,
                 "unsupported_capabilities": [],
                 "note": note,
+            },
+        }
+
+    if target == "asset":
+        verified_only = any(t in ("verified", "trusted", "official") for t in tokens)
+        ignore_words = {
+            "find", "search", "recommend", "suggest", "verified", "trusted",
+            "official", "assets", "asset", "for", "the", "a", "an", "marketplace",
+            "store", "creator", "model", "models", "with", "only"
+        }
+        query_words = [t for t in tokens if t not in ignore_words]
+        query_str = " ".join(query_words) if query_words else "shop"
+        actions = [
+            {
+                "tool": "recommend_assets",
+                "arguments": {
+                    "query": query_str,
+                    "verified_only": verified_only,
+                },
+                "reason": "Recommend Creator Store assets matching request",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [a["depends_on"] for a in actions],
+                "spatial_constraints": [],
+                "verification_criteria": ["assets recommended from Creator Store"],
+                "unsupported_capabilities": [],
+                "note": "Ready to recommend assets using recommend_assets step.",
             },
         }
 

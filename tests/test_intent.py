@@ -332,6 +332,29 @@ def scenario_checkpoint_intent():
     print("OK  checkpoint save and restore intents decompose into checkpoint steps")
 
 
+def scenario_asset_search_intent():
+    """Creator Store asset search and recommendation requests decompose into recommend_assets actions."""
+    output_verified = intent.decompose_intent("find verified assets for shop", {})
+    res_verified = output_verified["result"]
+    assert res_verified["action"] == "query", res_verified
+    actions_verified = res_verified["required_actions"]
+    assert len(actions_verified) == 1, actions_verified
+    assert actions_verified[0]["tool"] == "recommend_assets", actions_verified
+    assert actions_verified[0]["arguments"]["query"] == "shop", actions_verified
+    assert actions_verified[0]["arguments"]["verified_only"] is True, actions_verified
+    assert res_verified["unsupported_capabilities"] == []
+
+    output_general = intent.decompose_intent("search assets for castle", {})
+    res_general = output_general["result"]
+    assert res_general["action"] == "query", res_general
+    actions_general = res_general["required_actions"]
+    assert len(actions_general) == 1, actions_general
+    assert actions_general[0]["tool"] == "recommend_assets", actions_general
+    assert actions_general[0]["arguments"]["query"] == "castle", actions_general
+    assert actions_general[0]["arguments"]["verified_only"] is False, actions_general
+    print("OK  asset search and recommendation intents decompose into recommend_assets steps")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -345,6 +368,7 @@ def main():
     scenario_create_remote_intent()
     scenario_run_luau_intent()
     scenario_checkpoint_intent()
+    scenario_asset_search_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

@@ -115,7 +115,7 @@ class RobloxAssetClient:
         self.retry_backoff_base = retry_backoff_base
 
     def search(self, query, asset_type=None, max_results=DEFAULT_MAX_RESULTS,
-               timeout=None):
+               timeout=None, verified_only=False, min_rating=None):
         """Search the Creator Store and return a bounded structured result.
 
         ``query`` is required (non-empty, length-capped). ``asset_type`` is
@@ -149,7 +149,10 @@ class RobloxAssetClient:
         if asset_type is not None:
             body["searchCategoryType"] = asset_type
         data = self._post_json(body, timeout=timeout)
-        return self._parse_search_response(data, query, asset_type, max_results)
+        return self._parse_search_response(
+            data, query, asset_type, max_results,
+            verified_only=verified_only, min_rating=min_rating
+        )
 
     # -- transport --------------------------------------------------------- #
 
@@ -211,7 +214,8 @@ class RobloxAssetClient:
 
     # -- response parsing -------------------------------------------------- #
 
-    def _parse_search_response(self, data, query, asset_type, max_results):
+    def _parse_search_response(self, data, query, asset_type, max_results,
+                               verified_only=False, min_rating=None):
         if not isinstance(data, dict):
             raise AssetResponseError(
                 "Creator Store search returned a non-object response"
@@ -227,6 +231,12 @@ class RobloxAssetClient:
         for entry in entries:
             parsed = _parse_asset_entry(entry)
             if parsed is not None:
+                if verified_only and not parsed.get("has_verified_badge"):
+                    continue
+                if min_rating is not None:
+                    r = parsed.get("rating")
+                    if r is None or r < min_rating:
+                        continue
                 results.append(parsed)
         count = len(results)
         total = data.get("totalResults")
@@ -350,6 +360,9 @@ def _parse_asset_entry(entry):
         result["sales_count"] = sales_count
     if favorite_count is not None:
         result["favorite_count"] = favorite_count
+    has_verified = _dig(creator, ("hasVerifiedBadge",), ("has_verified_badge",), ("isVerified",))
+    if isinstance(has_verified, bool):
+        result["has_verified_badge"] = has_verified
     return result or None
 
 

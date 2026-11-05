@@ -3420,7 +3420,8 @@ class RBXForge:
         """
         return self.execute_tool("plan_scene", {"goal": goal}, timeout)
 
-    def asset_search(self, query, asset_type=None, max_results=None, timeout=10.0):
+    def asset_search(self, query, asset_type=None, max_results=None,
+                     timeout=10.0, verified_only=False, min_rating=None):
         """Search the Creator Store (Phase 7A) via the asset_search tool.
 
         Read-only: the search runs locally over the Open Cloud Creator Store
@@ -3434,10 +3435,15 @@ class RBXForge:
             params["asset_type"] = asset_type
         if max_results is not None:
             params["max_results"] = max_results
+        if verified_only:
+            params["verified_only"] = True
+        if min_rating is not None:
+            params["min_rating"] = min_rating
         return self.execute_tool("asset_search", params, timeout)
 
     def recommend_assets(self, query, asset_type=None, creator=None,
-                         max_results=None, limit=None, timeout=10.0):
+                         max_results=None, limit=None, timeout=10.0,
+                         verified_only=False, min_rating=None):
         """Search the Creator Store and rank the results (Phase 7B).
 
         Runs the read-only Phase 7A search via ``asset_search`` and ranks the
@@ -3458,6 +3464,10 @@ class RBXForge:
             params["max_results"] = max_results
         if limit is not None:
             params["limit"] = limit
+        if verified_only:
+            params["verified_only"] = True
+        if min_rating is not None:
+            params["min_rating"] = min_rating
         return self.execute_tool("recommend_assets", params, timeout)
 
     def insert_asset(self, asset_id, parent_path=None, position=None,
@@ -3949,6 +3959,14 @@ def main(argv=None):
         help="target path for --save-checkpoint-once (defaults to Workspace)",
     )
     parser.add_argument(
+        "--verified-only", action="store_true",
+        help="filter Creator Store assets to only those from verified creators",
+    )
+    parser.add_argument(
+        "--min-rating", type=float, default=None,
+        help="minimum rating threshold (0.0 to 5.0) for Creator Store assets",
+    )
+    parser.add_argument(
         "--modify-script-once", action="store_true",
         help="wait for the plugin to connect, modify one Script, report, then exit",
     )
@@ -4062,6 +4080,7 @@ def main(argv=None):
         return 0 if rbx.asset_search(
             args.query, asset_type=args.asset_type,
             max_results=args.max_results, timeout=args.request_timeout,
+            verified_only=args.verified_only, min_rating=args.min_rating,
         ) else 4
 
     if args.recommend_assets_once:
@@ -4077,6 +4096,7 @@ def main(argv=None):
             args.query, asset_type=args.asset_type, creator=args.creator,
             max_results=args.max_results, limit=args.max_recommendations,
             timeout=args.request_timeout,
+            verified_only=args.verified_only, min_rating=args.min_rating,
         ) else 4
 
     try:

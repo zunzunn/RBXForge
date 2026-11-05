@@ -272,14 +272,14 @@ def scenario_tool_definitions_sent_to_ai():
     assert asset_search["parameters"]["type"] == "object"
     assert set(asset_search["parameters"]["required"]) == {"query"}, asset_search
     assert set(asset_search["parameters"]["properties"]) == {
-        "query", "asset_type", "max_results",
+        "query", "asset_type", "max_results", "verified_only", "min_rating",
     }, asset_search
     recommend = [entry for entry in defs if entry["name"] == "recommend_assets"][0]
     assert isinstance(recommend["description"], str) and recommend["description"]
     assert recommend["parameters"]["type"] == "object"
     assert set(recommend["parameters"]["required"]) == {"query"}, recommend
     assert set(recommend["parameters"]["properties"]) == {
-        "query", "asset_type", "creator", "max_results", "limit",
+        "query", "asset_type", "creator", "max_results", "limit", "verified_only", "min_rating",
     }, recommend
     create_part = [entry for entry in defs if entry["name"] == "create_part"][0]
     assert isinstance(create_part["description"], str) and create_part["description"]

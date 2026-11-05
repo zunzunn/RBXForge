@@ -1818,6 +1818,8 @@ def recommend_assets_tool():
             "query": query,
             "asset_type": params.get("asset_type"),
             "max_results": max_results,
+            "verified_only": params.get("verified_only", False),
+            "min_rating": params.get("min_rating"),
             # Bound each HTTP request with the tool's own request timeout so
             # --request-timeout / execute_tool(timeout=...) really bounds the
             # call instead of silently falling back to the env-configured
@@ -1842,6 +1844,8 @@ def recommend_assets_tool():
                 asset_type=params.get("asset_type"),
                 creator=params.get("creator"),
                 limit=params.get("limit", DEFAULT_ASSET_RECOMMENDATIONS),
+                verified_only=params.get("verified_only", False),
+                min_rating=params.get("min_rating"),
             )
         except ranking_mod.RankingError as exc:
             rbx.log("recommend_assets FAILED: {0}".format(exc))
@@ -1877,6 +1881,8 @@ def recommend_assets_tool():
             "query": {"type": "string", "min_length": 1},
             "asset_type": {"type": "string", "enum": asset_types},
             "creator": {"type": "string", "min_length": 1},
+            "verified_only": {"type": "boolean"},
+            "min_rating": {"type": "number", "minimum": 0.0, "maximum": 5.0},
             "max_results": {
                 "type": "number", "integer": True,
                 "minimum": 1, "maximum": MAX_ASSET_RESULTS,
@@ -2702,6 +2708,8 @@ def asset_search_tool():
             "query": params["query"],
             "asset_type": params.get("asset_type"),
             "max_results": max_results,
+            "verified_only": params.get("verified_only", False),
+            "min_rating": params.get("min_rating"),
             # Bound each HTTP request with the tool's own request timeout so
             # --request-timeout / execute_tool(timeout=...) really bounds the
             # call instead of silently falling back to the env-configured
@@ -2745,6 +2753,8 @@ def asset_search_tool():
         "properties": {
             "query": {"type": "string", "min_length": 1},
             "asset_type": {"type": "string", "enum": asset_types},
+            "verified_only": {"type": "boolean"},
+            "min_rating": {"type": "number", "minimum": 0.0, "maximum": 5.0},
             "max_results": {
                 "type": "number", "integer": True,
                 "minimum": 1, "maximum": MAX_ASSET_RESULTS,

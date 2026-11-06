@@ -1207,6 +1207,58 @@ def restore_checkpoint_tool():
     )
 
 
+HISTORY_SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+        },
+    },
+}
+
+HISTORY_SUMMARY_DEFAULT_PARAMS = {
+    "limit": 10,
+}
+
+
+def history_summary_tool():
+    """Build the history_summary tool (Phase 9C).
+
+    Returns recent scene mutations recorded during the session.
+    """
+
+    def run(rbx, params, timeout):
+        limit = (params or {}).get("limit", 10)
+        history = getattr(rbx, "history", None)
+        if history is None:
+            rbx.log("history_summary: no session history active")
+            return {
+                "records": [],
+                "count": 0,
+                "can_undo": False,
+                "can_redo": False,
+            }
+        records = history.get_history(limit=limit)
+        rbx.log("history_summary OK: {0} records (can_undo={1}, can_redo={2})".format(
+            len(records), history.can_undo(), history.can_redo()
+        ))
+        return {
+            "records": records,
+            "count": len(records),
+            "can_undo": history.can_undo(),
+            "can_redo": history.can_redo(),
+        }
+
+    return Tool(
+        "history_summary",
+        "Summarize recent scene modifications recorded in the session transaction log.",
+        HISTORY_SUMMARY_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

@@ -1307,6 +1307,53 @@ def history_undo_tool():
     )
 
 
+HISTORY_REDO_SCHEMA = {
+    "type": "object",
+    "properties": {},
+}
+
+HISTORY_REDO_DEFAULT_PARAMS = {}
+
+
+def history_redo_tool():
+    """Build the history_redo tool (Phase 9C).
+
+    Re-applies the most recent undone scene mutation.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("history_redo", params or {}, timeout)
+        if response is None:
+            history = getattr(rbx, "history", None)
+            if history and history.can_redo():
+                entry = history.redo()
+                rbx.log("history_redo OK (client): re-applied {0!r} on {1!r}".format(
+                    entry.action, entry.target_path
+                ))
+                return True
+            rbx.log("history_redo failed: no response from the plugin and no client history to redo")
+            return False
+        if response.get("ok"):
+            history = getattr(rbx, "history", None)
+            if history and history.can_redo():
+                history.redo()
+            res = response.get("result") or {}
+            rbx.log("history_redo OK: {0}".format(res.get("method", "plugin")))
+            return True
+        error = response.get("error") or {}
+        rbx.log("history_redo FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "history_redo",
+        "Redo the most recent undone scene mutation using Studio ChangeHistoryService or transaction log.",
+        HISTORY_REDO_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

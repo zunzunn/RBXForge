@@ -1728,6 +1728,55 @@ def scenario_restore_checkpoint_success():
             proc.proc.kill()
 
 
+def scenario_history_summary_success():
+    """--history-summary-once queries recent history locally, reports, and exits 0."""
+    proc = Proc("--history-summary-once", "--port", "0")
+    try:
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("history_summary OK"), proc._output()
+        print("OK  history_summary-once executes locally; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_undo_success():
+    """--undo-once waits for the plugin, sends a history_undo request, and exits 0."""
+    proc = Proc("--undo-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "history_undo", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "undone": True,
+                    "method": "ChangeHistoryService",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("history_undo OK"), proc._output()
+        print("OK  history_undo request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -3793,6 +3842,8 @@ def main():
     scenario_run_luau_failure()
     scenario_save_checkpoint_success()
     scenario_restore_checkpoint_success()
+    scenario_history_summary_success()
+    scenario_undo_success()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

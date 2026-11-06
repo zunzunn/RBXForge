@@ -1,17 +1,18 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty-five tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Twenty-eight tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
-> decompose_intent in Phase 9B); the rest is conceptual. The **Phase 4D bounded multi-step
+> decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
 > `delete_instance` for iterative refinement, Phase 9A adds `analyze_scene` for bounded,
-> deterministic scene summaries, and Phase 9B adds `decompose_intent` for natural-language
-> build/edit intent decomposition.
+> deterministic scene summaries, Phase 9B adds `decompose_intent` for natural-language
+> build/edit intent decomposition, and Phase 9C adds `history_summary`, `history_undo`, and
+> `history_redo` for differential transaction tracking and rollback.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -565,6 +566,20 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   change the project, and does not use a large language model.
 
 `decompose_intent` is exposed to the Agent only; there is no separate REPL or one-shot CLI flag.
+
+### history_summary, history_undo, history_redo (Phase 9C)
+
+- **Purpose:** Provide transaction logging, audit trails, and differential undo/redo
+  across all scene mutations executed during a session.
+- **Tools:**
+  - `history_summary`: returns recent mutations, total records, and `can_undo` / `can_redo` status.
+  - `history_undo`: reverses the last mutation using Studio `ChangeHistoryService` or client fallback.
+  - `history_redo`: re-applies the most recent undone mutation.
+- **Inputs:**
+  - `history_summary`: optional `limit` (`1..50`, default 10).
+  - `history_undo`, `history_redo`: empty parameter objects.
+- **CLI & REPL:** REPL commands `history [limit]`, `undo`, `redo`, plus one-shot flags
+  `--history-summary-once`, `--undo-once`, and `--redo-once`.
 
 ## Conceptual Tool List
 

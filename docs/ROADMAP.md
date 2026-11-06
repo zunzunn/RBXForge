@@ -917,6 +917,26 @@ asset purchasing, unbounded planning loops, a separate autonomous-agent
 framework, or natural-language understanding backed by a large model (the
 layer is intentionally lightweight and deterministic).
 
+### Phase 9C — Session History & Undo/Redo Differential Tracking
+
+> **Status:** Done. `history_summary`, `history_undo`, and `history_redo` tools provide
+> bounded transaction logging and differential undo/redo across scene mutations, integrated
+> with Studio `ChangeHistoryService` and CLI/REPL commands.
+
+**Goal:** give developers and agents full visibility and reversible control over all scene
+mutations executed during a session.
+
+**Deliverables:**
+
+- `cli/session_history.py`: in-memory bi-directional transaction stack (`SessionHistory`)
+  capturing tool, target path, previous/new state, and timestamp.
+- Registered tools:
+  - `history_summary`: summarizes recent mutations with `can_undo` and `can_redo` status.
+  - `history_undo`: reverses the last mutation via Studio `ChangeHistoryService` or client fallback.
+  - `history_redo`: re-applies the last undone mutation.
+- Plugin Lua handlers: `handleHistoryUndo` and `handleHistoryRedo` with `ChangeHistoryService` integration.
+- CLI & REPL commands: `history`, `undo`, `redo`, plus one-shot flags `--history-summary-once`, `--undo-once`, and `--redo-once`.
+
 ---
 
 ## No Dates

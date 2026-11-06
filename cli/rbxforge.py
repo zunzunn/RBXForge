@@ -121,6 +121,14 @@ import sys
 import threading
 import time
 
+try:
+    from cli.session_history import SessionHistory
+except ImportError:
+    try:
+        from session_history import SessionHistory
+    except ImportError:
+        SessionHistory = None
+
 APP_VERSION = "0.1.0"
 PROTOCOL_VERSION = 1
 DEFAULT_HOST = "127.0.0.1"
@@ -3071,6 +3079,7 @@ class RBXForge:
         self.console = console if console is not None else REPLConsole()
         self.registry = registry if registry is not None else default_registry()
         self._asset_client = asset_client
+        self.history = SessionHistory() if SessionHistory is not None else None
         self.server = None
         self.connection = None
         self.connection_lock = threading.Lock()
@@ -3426,7 +3435,21 @@ class RBXForge:
     def execute_tool(self, name, params, timeout=10.0):
         """Validate and run a registered tool; returns True/False and logs results."""
         try:
-            return self.registry.execute(self, name, params, timeout)
+            result = self.registry.execute(self, name, params, timeout)
+            if result and getattr(self, "history", None) is not None:
+                mutating_tools = {
+                    "create_part", "create_script", "create_ui", "create_folder",
+                    "create_model", "create_remote", "modify_instance", "modify_script",
+                    "insert_asset", "delete_instance"
+                }
+                if name in mutating_tools:
+                    target_path = (params or {}).get("path") or (params or {}).get("target_path") or (params or {}).get("parent_path", "Workspace")
+                    if name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "create_remote"):
+                        target_name = (params or {}).get("name") or "Part"
+                        parent = (params or {}).get("parent_path") or (params or {}).get("parent") or "Workspace"
+                        target_path = "{0}/{1}".format(str(parent).rstrip("/"), target_name)
+                    self.history.record(name, target_path, new_state=params, description="Executed {0}".format(name))
+            return result
         except UnknownToolError as exc:
             self.log("cannot execute: {0}".format(exc))
             return False

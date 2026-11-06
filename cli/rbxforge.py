@@ -1259,6 +1259,54 @@ def history_summary_tool():
     )
 
 
+HISTORY_UNDO_SCHEMA = {
+    "type": "object",
+    "properties": {},
+}
+
+HISTORY_UNDO_DEFAULT_PARAMS = {}
+
+
+def history_undo_tool():
+    """Build the history_undo tool (Phase 9C).
+
+    Reverses the last recorded scene mutation, coordinating with the Studio
+    plugin or differential history log.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("history_undo", params or {}, timeout)
+        if response is None:
+            history = getattr(rbx, "history", None)
+            if history and history.can_undo():
+                entry = history.undo()
+                rbx.log("history_undo OK (client): reversed {0!r} on {1!r}".format(
+                    entry.action, entry.target_path
+                ))
+                return True
+            rbx.log("history_undo failed: no response from the plugin and no client history to undo")
+            return False
+        if response.get("ok"):
+            history = getattr(rbx, "history", None)
+            if history and history.can_undo():
+                history.undo()
+            res = response.get("result") or {}
+            rbx.log("history_undo OK: {0}".format(res.get("method", "plugin")))
+            return True
+        error = response.get("error") or {}
+        rbx.log("history_undo FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "history_undo",
+        "Undo the most recent scene mutation using Studio ChangeHistoryService or transaction log.",
+        HISTORY_UNDO_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

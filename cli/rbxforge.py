@@ -3533,6 +3533,24 @@ class RBXForge:
             params = RESTORE_CHECKPOINT_DEFAULT_PARAMS
         return self.execute_tool("restore_checkpoint", params, timeout)
 
+    def history_summary(self, params=None, timeout=10.0):
+        """Query recent session history via the registered history_summary tool."""
+        if params is None:
+            params = HISTORY_SUMMARY_DEFAULT_PARAMS
+        return self.execute_tool("history_summary", params, timeout)
+
+    def history_undo(self, params=None, timeout=10.0):
+        """Undo the last recorded action via the registered history_undo tool."""
+        if params is None:
+            params = HISTORY_UNDO_DEFAULT_PARAMS
+        return self.execute_tool("history_undo", params, timeout)
+
+    def history_redo(self, params=None, timeout=10.0):
+        """Redo the last undone action via the registered history_redo tool."""
+        if params is None:
+            params = HISTORY_REDO_DEFAULT_PARAMS
+        return self.execute_tool("history_redo", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 
@@ -3818,6 +3836,14 @@ def repl(rbx, console, prompt="RBXForge> "):
             if params is not None:
                 params["name"] = after
             rbx.restore_checkpoint(params)
+        elif command == "history":
+            after = line.strip()[len(command):].strip()
+            limit = int(after) if after.isdigit() else 10
+            rbx.history_summary({"limit": limit})
+        elif command == "undo":
+            rbx.history_undo({})
+        elif command == "redo":
+            rbx.history_redo({})
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None

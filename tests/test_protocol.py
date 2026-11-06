@@ -1935,7 +1935,8 @@ def scenario_tool_registry_metadata():
     assert [t.name for t in tools] == [
         "analyze_scene", "asset_search", "build", "create_folder", "create_model",
         "create_part", "create_remote", "create_script", "create_ui", "decompose_intent",
-        "delete_instance", "edit_build", "find_instances", "insert_asset",
+        "delete_instance", "edit_build", "find_instances", "history_redo",
+        "history_summary", "history_undo", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "modify_instance",
         "modify_script",
         "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
@@ -2716,6 +2717,33 @@ def scenario_checkpoint_validation():
             raise AssertionError("restore_checkpoint accepted: {0!r}".format(bad))
 
     print("OK  save_checkpoint and restore_checkpoint schema validation")
+
+
+def scenario_history_tools_validation():
+    """history_summary, history_undo, and history_redo schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    summary_tool = registry.get("history_summary")
+    undo_tool = registry.get("history_undo")
+    redo_tool = registry.get("history_redo")
+
+    assert summary_tool is not None
+    assert undo_tool is not None
+    assert redo_tool is not None
+
+    summary_tool.validate({"limit": 5})
+    undo_tool.validate({})
+    redo_tool.validate({})
+
+    for bad in [{"limit": -1}, {"limit": 100}, {"limit": "lots"}]:
+        try:
+            summary_tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("history_summary accepted: {0!r}".format(bad))
+
+    print("OK  history_summary, history_undo, and history_redo schema validation")
 
 
 def scenario_modify_instance_validation():
@@ -3700,6 +3728,7 @@ def main():
     scenario_create_remote_validation()
     scenario_run_luau_validation()
     scenario_checkpoint_validation()
+    scenario_history_tools_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

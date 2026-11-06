@@ -4149,6 +4149,18 @@ def main(argv=None):
         help="wait for the plugin to connect, restore a scene checkpoint, report, then exit",
     )
     parser.add_argument(
+        "--history-summary-once", action="store_true",
+        help="query recent scene history, report, then exit",
+    )
+    parser.add_argument(
+        "--undo-once", action="store_true",
+        help="wait for the plugin to connect, undo the most recent scene mutation, report, then exit",
+    )
+    parser.add_argument(
+        "--redo-once", action="store_true",
+        help="wait for the plugin to connect, redo the most recent undone scene mutation, report, then exit",
+    )
+    parser.add_argument(
         "--checkpoint-name", default=None,
         help="checkpoint name for --save-checkpoint-once and --restore-checkpoint-once",
     )
@@ -4360,6 +4372,16 @@ def main(argv=None):
             if args.checkpoint_name:
                 params["name"] = args.checkpoint_name
             return 0 if rbx.restore_checkpoint(params, timeout=args.request_timeout) else 4
+        if args.history_summary_once:
+            return 0 if rbx.history_summary(timeout=args.request_timeout) else 4
+        if args.undo_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.history_undo(timeout=args.request_timeout) else 4
+        if args.redo_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            return 0 if rbx.history_redo(timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

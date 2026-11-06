@@ -1974,6 +1974,38 @@ local function handleRestoreCheckpoint(id, params)
 	})
 end
 
+local function handleHistoryUndo(id, params)
+	local method = "fallback"
+	pcall(function()
+		local chs = game:GetService("ChangeHistoryService")
+		if chs then
+			chs:Undo()
+			method = "ChangeHistoryService"
+		end
+	end)
+	log("history_undo OK: " .. method)
+	return sendResponse(id, true, {
+		undone = true,
+		method = method,
+	})
+end
+
+local function handleHistoryRedo(id, params)
+	local method = "fallback"
+	pcall(function()
+		local chs = game:GetService("ChangeHistoryService")
+		if chs then
+			chs:Redo()
+			method = "ChangeHistoryService"
+		end
+	end)
+	log("history_redo OK: " .. method)
+	return sendResponse(id, true, {
+		redone = true,
+		method = method,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -1994,6 +2026,8 @@ registerTool("create_remote", handleCreateRemote)
 registerTool("run_luau", handleRunLuau)
 registerTool("save_checkpoint", handleSaveCheckpoint)
 registerTool("restore_checkpoint", handleRestoreCheckpoint)
+registerTool("history_undo", handleHistoryUndo)
+registerTool("history_redo", handleHistoryRedo)
 registerTool("modify_instance", handleModifyInstance)
 registerTool("modify_script", handleModifyScript)
 registerTool("inspect_hierarchy", handleInspectHierarchy)

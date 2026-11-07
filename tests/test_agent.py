@@ -1052,6 +1052,25 @@ def scenario_agent_history_summary_query():
     print("OK  agent executes history_summary query and reports answer")
 
 
+def scenario_agent_history_undo_action():
+    """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
+    mod = load_agent_module()
+    undo_call = json.dumps({
+        "tool": "history_undo",
+        "arguments": {},
+    })
+    provider = SequenceProvider([undo_call])
+    rbx = MultiFakeRBX({
+        "history_undo": {"ok": True, "result": {"undone": True, "method": "ChangeHistoryService"}},
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("undo that")
+    assert result.ok is True, result
+    assert result.tool.name == "history_undo", result
+    assert result.output is True, result
+    print("OK  history_undo is an action tool: executed once, loop stops, ok reported")
+
+
 def scenario_multistep_inspect_then_create_part():
     """The model must be able to inspect an object and then execute create_part
     using the gathered context; the loop permits one optional inspect_instance
@@ -3485,6 +3504,7 @@ def main():
     scenario_modify_script_action_tool()
     scenario_create_remote_action_tool()
     scenario_checkpoint_action_tools()
+    scenario_agent_history_undo_action()
     scenario_insert_asset_action_tool()
     scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()

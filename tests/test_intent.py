@@ -355,6 +355,31 @@ def scenario_asset_search_intent():
     print("OK  asset search and recommendation intents decompose into recommend_assets steps")
 
 
+def scenario_history_undo_redo_intent():
+    """Undo, redo, and history requests decompose into history tools."""
+    output_undo = intent.decompose_intent("undo the last change", {})
+    res_undo = output_undo["result"]
+    assert res_undo["action"] == "edit", res_undo
+    actions_undo = res_undo["required_actions"]
+    assert len(actions_undo) == 1, actions_undo
+    assert actions_undo[0]["tool"] == "history_undo", actions_undo
+
+    output_redo = intent.decompose_intent("redo the last action", {})
+    res_redo = output_redo["result"]
+    assert res_redo["action"] == "edit", res_redo
+    actions_redo = res_redo["required_actions"]
+    assert len(actions_redo) == 1, actions_redo
+    assert actions_redo[0]["tool"] == "history_redo", actions_redo
+
+    output_hist = intent.decompose_intent("show recent session history", {})
+    res_hist = output_hist["result"]
+    assert res_hist["action"] == "query", res_hist
+    actions_hist = res_hist["required_actions"]
+    assert len(actions_hist) == 1, actions_hist
+    assert actions_hist[0]["tool"] == "history_summary", actions_hist
+    print("OK  undo, redo, and history intents decompose into history steps")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -369,6 +394,7 @@ def main():
     scenario_run_luau_intent()
     scenario_checkpoint_intent()
     scenario_asset_search_intent()
+    scenario_history_undo_redo_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

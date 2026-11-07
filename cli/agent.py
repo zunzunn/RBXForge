@@ -216,6 +216,8 @@ ACTION_TOOLS = frozenset(
         "modify_script",
         "save_checkpoint",
         "restore_checkpoint",
+        "history_undo",
+        "history_redo",
         "insert_asset",
         "delete_instance",
     }
@@ -1717,7 +1719,7 @@ class Agent:
                     if call.name == "modify_instance":
                         pending_verify = {"call": call, "output": output}
                     elif (
-                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "create_remote", "modify_script", "save_checkpoint", "restore_checkpoint")
+                        call.name in ("create_part", "create_script", "create_ui", "create_folder", "create_model", "create_remote", "modify_script", "save_checkpoint", "restore_checkpoint", "history_undo", "history_redo")
                         and inspection_called
                     ):
                         pending_verify = {"call": call, "output": output}

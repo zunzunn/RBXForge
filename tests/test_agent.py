@@ -1033,6 +1033,25 @@ def scenario_agent_verified_asset_recommendation():
     print("OK  agent executes recommend_assets with verified_only filter and reports answer")
 
 
+def scenario_agent_history_summary_query():
+    """Phase 9C: agent can call history_summary to inspect recent changes and report."""
+    mod = load_agent_module()
+    hist_call = json.dumps({
+        "tool": "history_summary",
+        "arguments": {"limit": 5},
+    })
+    final_msg = json.dumps({"message": "You recently created a part named Floor."})
+    provider = SequenceProvider([hist_call, final_msg])
+    rbx = MultiFakeRBX({})
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("what did I just build?")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "Floor" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["history_summary"], result.steps
+    print("OK  agent executes history_summary query and reports answer")
+
+
 def scenario_multistep_inspect_then_create_part():
     """The model must be able to inspect an object and then execute create_part
     using the gathered context; the loop permits one optional inspect_instance
@@ -3456,6 +3475,7 @@ def main():
     scenario_multistep_find_then_inspect_then_report()
     scenario_multistep_run_luau_then_report()
     scenario_agent_verified_asset_recommendation()
+    scenario_agent_history_summary_query()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

@@ -62,6 +62,11 @@
 > invented; the connection records them in a bounded known-id registry). It **is** an action
 > tool: after it succeeds the loop pauses for exactly one optional `inspect_instance` verification
 > step (mirroring `modify_instance`), then ends with a report.
+>
+> **Implemented (Phase 9C):** `history_summary`, `history_undo`, and `history_redo`
+> give the Agent differential rollback and audit visibility. `history_summary` is a read-only
+> inspection tool that returns recent mutations from the session transaction log; `history_undo`
+> and `history_redo` are action tools that trigger Studio `ChangeHistoryService` rollbacks.
 
 ## Purpose
 

@@ -923,6 +923,30 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "redo":
+        actions = [
+            {
+                "tool": "history_redo",
+                "arguments": {},
+                "reason": "Redo the most recent undone scene mutation",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "edit",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["undone scene state reapplied"],
+                "unsupported_capabilities": [],
+                "note": "Ready to redo change using history_redo step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

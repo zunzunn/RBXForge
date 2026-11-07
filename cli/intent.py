@@ -294,6 +294,13 @@ def _extract_target(tokens):
     # Then check checkpoint keywords
     if "checkpoint" in tokens or "checkpoints" in tokens or "snapshot" in tokens or "snapshots" in tokens:
         return "checkpoint"
+    # Then check history, undo, and redo keywords
+    if "undo" in tokens or "revert" in tokens:
+        return "undo"
+    if "redo" in tokens:
+        return "redo"
+    if "history" in tokens:
+        return "history"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -500,6 +507,18 @@ def classify_intent(request):
 
     if target == "asset":
         return {"action": "query", "target": "asset", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "undo":
+        return {"action": "edit", "target": "undo", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "redo":
+        return {"action": "edit", "target": "redo", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "history":
+        return {"action": "query", "target": "history", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an

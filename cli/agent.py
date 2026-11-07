@@ -537,6 +537,8 @@ def build_system_prompt(registry):
         "unsupported capabilities. Then use build/plan_build for new structures or "
         "edit_build for changes to existing objects; execute only the supported "
         "steps from the plan. It is read-only and never changes the project.\n"
+        "- history_summary inspects recent scene mutations in the session transaction log (Phase 9C). "
+        "history_undo and history_redo reverse or re-apply mutations via Studio ChangeHistoryService.\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

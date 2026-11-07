@@ -203,7 +203,8 @@ def parse_agent_reply(text):
 #: Tool names that change the project. Calling an action tool ends the loop
 #: (Phase 6B: modify_instance allows exactly one optional inspect_instance
 #: verification step before the loop ends; Phase 7C: insert_asset does the
-#: same so the model can verify the placed asset).
+#: same so the model can verify the placed asset; Phase 9C: history_undo and history_redo
+#: execute single-step differential rollbacks).
 ACTION_TOOLS = frozenset(
     {
         "create_part",

@@ -899,6 +899,30 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "undo":
+        actions = [
+            {
+                "tool": "history_undo",
+                "arguments": {},
+                "reason": "Undo the most recent scene mutation",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "edit",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["previous scene state restored"],
+                "unsupported_capabilities": [],
+                "note": "Ready to undo last change using history_undo step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

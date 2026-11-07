@@ -947,6 +947,30 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "history":
+        actions = [
+            {
+                "tool": "history_summary",
+                "arguments": {"limit": 10},
+                "reason": "Query recent scene history transactions",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["session history retrieved"],
+                "unsupported_capabilities": [],
+                "note": "Ready to inspect session history using history_summary step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

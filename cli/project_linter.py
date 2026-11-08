@@ -140,3 +140,30 @@ def check_global_assignment_leaks(script_path, source):
                     )
                 )
     return issues
+
+
+def check_floating_unanchored_parts(instances):
+    """Detect unanchored parts positioned high above the ground."""
+    issues = []
+    basepart_classes = {"Part", "WedgePart", "CornerWedgePart", "TrussPart", "MeshPart", "SpawnLocation"}
+    for inst in instances or []:
+        cls = inst.get("class") or inst.get("className")
+        if cls in basepart_classes:
+            anchored = inst.get("anchored", True)
+            pos = inst.get("position")
+            y_pos = 0.0
+            if isinstance(pos, dict):
+                y_pos = float(pos.get("y", 0.0))
+            elif isinstance(pos, (list, tuple)) and len(pos) >= 2:
+                y_pos = float(pos[1])
+            if not anchored and y_pos > 2.0:
+                issues.append(
+                    LintIssue(
+                        rule_id="unanchored-floating-part",
+                        severity="warning",
+                        target_path=inst.get("path", "Workspace/Part"),
+                        message="Part is unanchored at height Y={0:.1f} and may fall or cause physics lag".format(y_pos),
+                        suggestion="set Anchored = true or weld to a static anchor",
+                    )
+                )
+    return issues

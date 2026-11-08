@@ -80,6 +80,21 @@ def check_unyielding_loops(script_path, source):
         if stripped.startswith("--"):
             continue
         if re.search(r"\bwhile\s+true\s+do\b", stripped):
+            do_pos = stripped.find("do")
+            if re.search(r"\bend\b", stripped[do_pos + 2:]):
+                # Single-line loop
+                if not re.search(r"\b(wait|task\.wait|yield|coroutine\.yield)\b", stripped):
+                    issues.append(
+                        LintIssue(
+                            rule_id="unyielding-loop",
+                            severity="error",
+                            target_path=script_path,
+                            message="Infinite loop without yielding will exhaust execution budget or freeze client",
+                            suggestion="add task.wait() inside the loop body",
+                            line=idx,
+                        )
+                    )
+                continue
             in_loop = True
             loop_start_line = idx
             loop_body = []

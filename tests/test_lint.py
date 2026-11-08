@@ -18,6 +18,7 @@ from cli.project_linter import (
     check_floating_unanchored_parts,
     check_hierarchy_references,
     check_naming_conventions,
+    lint_project,
 )
 
 
@@ -121,17 +122,57 @@ class TestHierarchyAndNamingLinting(unittest.TestCase):
         self.assertEqual(rule_ids, {"naming-whitespace", "generic-instance-name"})
 
 
+class TestCompositeLinting(unittest.TestCase):
+    def test_lint_project_all_rules(self):
+        instances = [
+            {"path": "Workspace/Floating", "class": "Part", "anchored": False, "position": {"x": 0, "y": 8.0, "z": 0}},
+            {"path": "Workspace/Part ", "name": "Part ", "class": "Part"},
+        ]
+        scripts = {
+            "ServerScriptService/Loop": "while true do print('bad') end",
+            "ServerScriptService/Wait": "wait(1)",
+        }
+        res = lint_project(instances=instances, scripts=scripts)
+        self.assertFalse(res["valid"])
+        self.assertEqual(res["error_count"], 1)  # unyielding loop is error
+        self.assertEqual(res["warning_count"], 3)  # wait, floating, whitespace
+        self.assertEqual(res["issue_count"], 4)
+
+    def test_lint_project_rule_filtering(self):
+        scripts = {
+            "ServerScriptService/Loop": "while true do print('bad') end",
+            "ServerScriptService/Wait": "wait(1)",
+        }
+        res = lint_project(scripts=scripts, enabled_rules=["deprecated-task-api"])
+        self.assertTrue(res["valid"])  # only warning, no error
+        self.assertEqual(res["issue_count"], 1)
+        self.assertEqual(res["issues"][0]["rule_id"], "deprecated-task-api")
+
+    def test_clean_project_passes(self):
+        instances = [
+            {"path": "Workspace/Baseplate", "class": "Part", "anchored": True, "position": {"x": 0, "y": 0, "z": 0}},
+        ]
+        scripts = {
+            "ServerScriptService/Clean": "local x = 1\ntask.wait(x)",
+        }
+        res = lint_project(instances=instances, scripts=scripts)
+        self.assertTrue(res["valid"])
+        self.assertEqual(res["issue_count"], 0)
+        self.assertEqual(res["issues"], [])
+
+
 def main():
     loader = unittest.TestLoader()
     suite = unittest.TestSuite([
         loader.loadTestsFromTestCase(TestScriptLinting),
         loader.loadTestsFromTestCase(TestHierarchyAndNamingLinting),
+        loader.loadTestsFromTestCase(TestCompositeLinting),
     ])
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     if not result.wasSuccessful():
         sys.exit(1)
-    print("OK  Script, hierarchy, and naming linting unit tests passed.")
+    print("OK  Script, hierarchy, naming, and composite linting unit tests passed.")
 
 
 if __name__ == "__main__":

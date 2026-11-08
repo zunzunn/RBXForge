@@ -15,6 +15,9 @@ from cli.project_linter import (
     check_deprecated_task_library,
     check_unyielding_loops,
     check_global_assignment_leaks,
+    check_floating_unanchored_parts,
+    check_hierarchy_references,
+    check_naming_conventions,
 )
 
 
@@ -82,13 +85,53 @@ class TestScriptLinting(unittest.TestCase):
         self.assertIn("leaked_var", issues[0].message)
 
 
+class TestHierarchyAndNamingLinting(unittest.TestCase):
+    def test_floating_unanchored_parts(self):
+        instances = [
+            {"path": "Workspace/Floating", "class": "Part", "anchored": False, "position": {"x": 0, "y": 8.0, "z": 0}},
+            {"path": "Workspace/Grounded", "class": "Part", "anchored": False, "position": {"x": 0, "y": 0.5, "z": 0}},
+            {"path": "Workspace/AnchoredHigh", "class": "Part", "anchored": True, "position": {"x": 0, "y": 20.0, "z": 0}},
+        ]
+        issues = check_floating_unanchored_parts(instances)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].rule_id, "unanchored-floating-part")
+        self.assertEqual(issues[0].target_path, "Workspace/Floating")
+
+    def test_orphaned_instances_and_primary_part(self):
+        instances = [
+            {"path": "Workspace/Orphan", "class": "Part", "parent": "Workspace/NonExistentModel"},
+            {"path": "Workspace/ValidModel", "class": "Model", "primary_part": "Workspace/ValidModel/Head", "parent": "Workspace"},
+            {"path": "Workspace/ValidModel/Head", "class": "Part", "parent": "Workspace/ValidModel"},
+            {"path": "Workspace/BrokenModel", "class": "Model", "primary_part": "Workspace/OtherPlace/MissingPart", "parent": "Workspace"},
+        ]
+        issues = check_hierarchy_references(instances)
+        self.assertEqual(len(issues), 2)
+        rule_ids = {iss.rule_id for iss in issues}
+        self.assertEqual(rule_ids, {"orphaned-instance", "dangling-primarypart"})
+
+    def test_naming_conventions(self):
+        instances = [
+            {"path": "Workspace/Part ", "name": "Part ", "class": "Part"},
+            {"path": "Workspace/Model", "name": "Model", "class": "Model", "child_count": 5},
+            {"path": "Workspace/GoodShop", "name": "GoodShop", "class": "Model", "child_count": 5},
+        ]
+        issues = check_naming_conventions(instances)
+        self.assertEqual(len(issues), 2)
+        rule_ids = {iss.rule_id for iss in issues}
+        self.assertEqual(rule_ids, {"naming-whitespace", "generic-instance-name"})
+
+
 def main():
-    suite = unittest.TestLoader().loadTestsFromTestCase(TestScriptLinting)
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite([
+        loader.loadTestsFromTestCase(TestScriptLinting),
+        loader.loadTestsFromTestCase(TestHierarchyAndNamingLinting),
+    ])
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     if not result.wasSuccessful():
         sys.exit(1)
-    print("OK  Script linting unit tests passed.")
+    print("OK  Script, hierarchy, and naming linting unit tests passed.")
 
 
 if __name__ == "__main__":

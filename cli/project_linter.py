@@ -240,3 +240,61 @@ def check_naming_conventions(instances):
                 )
             )
     return issues
+
+
+ALL_RULES = {
+    "deprecated-task-api",
+    "unyielding-loop",
+    "global-leak",
+    "unanchored-floating-part",
+    "orphaned-instance",
+    "dangling-primarypart",
+    "naming-whitespace",
+    "generic-instance-name",
+}
+
+
+def lint_project(instances=None, scripts=None, enabled_rules=None):
+    """Execute static lint checks across scene instances and scripts.
+
+    Returns a structured summary dict with validity flag, issue count,
+    categorized severities, and bounded issue list.
+    """
+    instances = list(instances or [])
+    scripts = dict(scripts or {})
+    active_rules = set(enabled_rules) if enabled_rules is not None else ALL_RULES
+
+    issues = []
+
+    # Run script checks
+    if any(r in active_rules for r in ("deprecated-task-api", "unyielding-loop", "global-leak")):
+        for script_path, source in scripts.items():
+            if "deprecated-task-api" in active_rules:
+                issues.extend(check_deprecated_task_library(script_path, source))
+            if "unyielding-loop" in active_rules:
+                issues.extend(check_unyielding_loops(script_path, source))
+            if "global-leak" in active_rules:
+                issues.extend(check_global_assignment_leaks(script_path, source))
+
+    # Run instance checks
+    if "unanchored-floating-part" in active_rules:
+        issues.extend(check_floating_unanchored_parts(instances))
+    if any(r in active_rules for r in ("orphaned-instance", "dangling-primarypart")):
+        ref_issues = check_hierarchy_references(instances)
+        issues.extend(iss for iss in ref_issues if iss.rule_id in active_rules)
+    if any(r in active_rules for r in ("naming-whitespace", "generic-instance-name")):
+        name_issues = check_naming_conventions(instances)
+        issues.extend(iss for iss in name_issues if iss.rule_id in active_rules)
+
+    error_count = sum(1 for iss in issues if iss.severity == "error")
+    warning_count = sum(1 for iss in issues if iss.severity == "warning")
+    info_count = sum(1 for iss in issues if iss.severity == "info")
+
+    return {
+        "valid": error_count == 0,
+        "issue_count": len(issues),
+        "error_count": error_count,
+        "warning_count": warning_count,
+        "info_count": info_count,
+        "issues": [iss.to_dict() for iss in issues],
+    }

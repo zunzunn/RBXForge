@@ -207,3 +207,36 @@ def check_hierarchy_references(instances):
                         )
                     )
     return issues
+
+
+def check_naming_conventions(instances):
+    """Detect accidental whitespace or uninformative generic names."""
+    issues = []
+    for inst in instances or []:
+        name = inst.get("name") or ""
+        path = inst.get("path") or "Workspace"
+        cls = inst.get("class") or inst.get("className")
+
+        if name != name.strip():
+            issues.append(
+                LintIssue(
+                    rule_id="naming-whitespace",
+                    severity="warning",
+                    target_path=path,
+                    message="Instance name '{0}' contains leading or trailing whitespace".format(name),
+                    suggestion="trim name to '{0}'".format(name.strip()),
+                )
+            )
+
+        # Flag generic "Model" or "Folder" name if it has children
+        if cls in ("Model", "Folder") and name in ("Model", "Folder") and inst.get("child_count", 0) > 2:
+            issues.append(
+                LintIssue(
+                    rule_id="generic-instance-name",
+                    severity="info",
+                    target_path=path,
+                    message="Container uses default generic name '{0}'".format(name),
+                    suggestion="give container a descriptive domain name (e.g. 'HouseModel', 'ShopProps')",
+                )
+            )
+    return issues

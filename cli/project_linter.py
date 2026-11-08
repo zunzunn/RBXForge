@@ -36,3 +36,31 @@ class LintIssue:
         return "<LintIssue {0} [{1}] at {2}: {3}>".format(
             self.rule_id, self.severity, self.target_path, self.message
         )
+
+
+def check_deprecated_task_library(script_path, source):
+    """Detect deprecated global wait(), spawn(), and delay() calls in Luau source."""
+    issues = []
+    lines = (source or "").splitlines()
+    deprecated_patterns = [
+        (re.compile(r"(?<![\w\.])wait\s*\("), "wait() is deprecated", "task.wait()"),
+        (re.compile(r"(?<![\w\.])spawn\s*\("), "spawn() is deprecated", "task.spawn()"),
+        (re.compile(r"(?<![\w\.])delay\s*\("), "delay() is deprecated", "task.delay()"),
+    ]
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("--"):
+            continue
+        for pattern, msg, suggestion in deprecated_patterns:
+            if pattern.search(line):
+                issues.append(
+                    LintIssue(
+                        rule_id="deprecated-task-api",
+                        severity="warning",
+                        target_path=script_path,
+                        message="{0}; use {1} instead".format(msg, suggestion),
+                        suggestion=suggestion,
+                        line=idx,
+                    )
+                )
+    return issues

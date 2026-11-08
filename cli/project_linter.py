@@ -104,3 +104,39 @@ def check_unyielding_loops(script_path, source):
             else:
                 loop_body.append(line)
     return issues
+
+
+ROBLOX_GLOBALS = frozenset({
+    "game", "workspace", "script", "math", "table", "string", "task",
+    "Color3", "Vector3", "CFrame", "Instance", "Enum", "print", "warn",
+    "error", "pcall", "xpcall", "pairs", "ipairs", "type", "typeof",
+    "tostring", "tonumber", "assert", "coroutine", "os", "debug", "tick",
+    "time", "plugin", "shared", "_G", "setmetatable", "getmetatable",
+    "rawget", "rawset", "rawequal", "unpack", "select", "next", "newproxy"
+})
+
+
+def check_global_assignment_leaks(script_path, source):
+    """Detect accidental assignments to undeclared global variables."""
+    issues = []
+    lines = (source or "").splitlines()
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("--"):
+            continue
+        # Match lines like "my_var = 123" without local/self/return/table assignment
+        m = re.match(r"^([a-zA-Z_][a-zA-Z0-9_]*)\s*=[^=]", stripped)
+        if m:
+            var_name = m.group(1)
+            if var_name not in ROBLOX_GLOBALS:
+                issues.append(
+                    LintIssue(
+                        rule_id="global-leak",
+                        severity="warning",
+                        target_path=script_path,
+                        message="Assignment to global variable '{0}' without 'local' keyword".format(var_name),
+                        suggestion="local {0} = ...".format(var_name),
+                        line=idx,
+                    )
+                )
+    return issues

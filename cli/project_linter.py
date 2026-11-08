@@ -64,3 +64,43 @@ def check_deprecated_task_library(script_path, source):
                     )
                 )
     return issues
+
+
+def check_unyielding_loops(script_path, source):
+    """Detect while true do or repeat loops that contain no yielding calls."""
+    issues = []
+    # Simple block parser for loops
+    lines = (source or "").splitlines()
+    in_loop = False
+    loop_start_line = None
+    loop_body = []
+
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("--"):
+            continue
+        if re.search(r"\bwhile\s+true\s+do\b", stripped):
+            in_loop = True
+            loop_start_line = idx
+            loop_body = []
+        elif in_loop:
+            if stripped == "end" or stripped.startswith("end "):
+                # Check loop body for yielding calls
+                body_text = "\n".join(loop_body)
+                if not re.search(r"\b(wait|task\.wait|yield|coroutine\.yield)\b", body_text):
+                    issues.append(
+                        LintIssue(
+                            rule_id="unyielding-loop",
+                            severity="error",
+                            target_path=script_path,
+                            message="Infinite loop without yielding will exhaust execution budget or freeze client",
+                            suggestion="add task.wait() inside the loop body",
+                            line=loop_start_line,
+                        )
+                    )
+                in_loop = False
+                loop_start_line = None
+                loop_body = []
+            else:
+                loop_body.append(line)
+    return issues

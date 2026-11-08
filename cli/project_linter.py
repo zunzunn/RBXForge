@@ -167,3 +167,43 @@ def check_floating_unanchored_parts(instances):
                     )
                 )
     return issues
+
+
+def check_hierarchy_references(instances):
+    """Detect broken hierarchy references such as missing parents or dangling PrimaryParts."""
+    issues = []
+    known_paths = {inst.get("path") for inst in instances or [] if inst.get("path")}
+
+    for inst in instances or []:
+        path = inst.get("path") or ""
+        cls = inst.get("class") or inst.get("className")
+        parent = inst.get("parent") or inst.get("parent_path")
+
+        # Check if parent is missing (excluding top-level services)
+        if parent and parent not in ("game", "Workspace", "ServerScriptService", "ReplicatedStorage", "StarterGui") and parent not in known_paths:
+            issues.append(
+                LintIssue(
+                    rule_id="orphaned-instance",
+                    severity="error",
+                    target_path=path,
+                    message="Instance references non-existent parent path '{0}'".format(parent),
+                    suggestion="re-parent under a valid service or container",
+                )
+            )
+
+        # Check Model PrimaryPart
+        if cls == "Model":
+            primary_part = inst.get("primary_part") or inst.get("PrimaryPart")
+            if primary_part:
+                # If primary_part is a path string, check existence
+                if isinstance(primary_part, str) and primary_part not in known_paths and not primary_part.startswith(path):
+                    issues.append(
+                        LintIssue(
+                            rule_id="dangling-primarypart",
+                            severity="error",
+                            target_path=path,
+                            message="Model has PrimaryPart '{0}' that does not exist or is outside the model".format(primary_part),
+                            suggestion="assign PrimaryPart to a child BasePart",
+                        )
+                    )
+    return issues

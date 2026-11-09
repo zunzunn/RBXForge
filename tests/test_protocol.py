@@ -1777,6 +1777,45 @@ def scenario_undo_success():
             proc.proc.kill()
 
 
+def scenario_lint_project_success():
+    """--lint-project-once waits for plugin, sends lint_project request, and exits 0."""
+    proc = Proc("--lint-project-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "lint_project", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "valid": True,
+                    "issue_count": 0,
+                    "error_count": 0,
+                    "warning_count": 0,
+                    "issues": [],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("lint_project OK"), proc._output()
+        print("OK  lint_project request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -3887,6 +3926,7 @@ def main():
     scenario_restore_checkpoint_success()
     scenario_history_summary_success()
     scenario_undo_success()
+    scenario_lint_project_success()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

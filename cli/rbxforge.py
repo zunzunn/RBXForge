@@ -4240,6 +4240,14 @@ def main(argv=None):
         help="wait for the plugin to connect, redo the most recent undone scene mutation, report, then exit",
     )
     parser.add_argument(
+        "--lint-project-once", action="store_true",
+        help="wait for the plugin to connect, lint project hierarchy and scripts, report, then exit",
+    )
+    parser.add_argument(
+        "--lint-target", default=None,
+        help="target hierarchy path for --lint-project-once (defaults to Workspace)",
+    )
+    parser.add_argument(
         "--checkpoint-name", default=None,
         help="checkpoint name for --save-checkpoint-once and --restore-checkpoint-once",
     )
@@ -4461,6 +4469,13 @@ def main(argv=None):
             if not wait_for_plugin(rbx, args.timeout):
                 return 2
             return 0 if rbx.history_redo(timeout=args.request_timeout) else 4
+        if args.lint_project_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(LINT_PROJECT_DEFAULT_PARAMS)
+            if args.lint_target:
+                params["target_path"] = args.lint_target
+            return 0 if rbx.lint_project(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

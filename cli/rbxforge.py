@@ -3917,6 +3917,12 @@ def repl(rbx, console, prompt="RBXForge> "):
             rbx.history_undo({})
         elif command == "redo":
             rbx.history_redo({})
+        elif command == "lint":
+            after = line.strip()[len(command):].strip()
+            params = dict(LINT_PROJECT_DEFAULT_PARAMS)
+            if after:
+                params["target_path"] = after
+            rbx.lint_project(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None

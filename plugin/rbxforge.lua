@@ -2006,6 +2006,54 @@ local function handleHistoryRedo(id, params)
 	})
 end
 
+local function handleLintProject(id, params)
+	params = params or {}
+	local targetPath = params.target_path or "Workspace"
+	local segments = splitPathSegments(targetPath)
+	local root = resolveInstance(segments)
+	if not root then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = string.format("target instance %q not found", targetPath),
+		})
+	end
+
+	local issues = {}
+	local descendants = root:GetDescendants()
+	table.insert(descendants, 1, root)
+
+	for _, inst in ipairs(descendants) do
+		local name = inst.Name
+		if string.match(name, "^%s") or string.match(name, "%s$") then
+			table.insert(issues, {
+				rule_id = "naming-whitespace",
+				severity = "warning",
+				target_path = instancePath(inst),
+				message = string.format("Instance %q has leading/trailing whitespace", name),
+			})
+		end
+		if inst:IsA("BasePart") and not inst.Anchored and inst.Position.Y > 2 then
+			table.insert(issues, {
+				rule_id = "unanchored-floating-part",
+				severity = "warning",
+				target_path = instancePath(inst),
+				message = string.format("Part is unanchored at height Y=%.1f", inst.Position.Y),
+			})
+		end
+	end
+
+	local errorCount = 0
+	local warningCount = #issues
+	log(string.format("lint_project OK: %d issues", #issues))
+	return sendResponse(id, true, {
+		valid = errorCount == 0,
+		issue_count = #issues,
+		error_count = errorCount,
+		warning_count = warningCount,
+		issues = issues,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2035,6 +2083,7 @@ registerTool("find_instances", handleFindInstances)
 registerTool("inspect_instance", handleInspectInstance)
 registerTool("insert_asset", handleInsertAsset)
 registerTool("delete_instance", handleDeleteInstance)
+registerTool("lint_project", handleLintProject)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

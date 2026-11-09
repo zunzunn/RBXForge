@@ -1383,6 +1383,44 @@ LINT_PROJECT_DEFAULT_PARAMS = {
 }
 
 
+def lint_project_tool():
+    """Build the lint_project tool (Phase 10A).
+
+    Runs static analysis and rule checks on scene hierarchy and scripts.
+    """
+
+    def run(rbx, params, timeout):
+        response = rbx.send_request("lint_project", params or {}, timeout)
+        if response is None:
+            try:
+                from cli.project_linter import lint_project
+            except ImportError:
+                from project_linter import lint_project
+            res = lint_project()
+            rbx.log("lint_project OK (client): valid={0} ({1} issues)".format(
+                res.get("valid"), res.get("issue_count")
+            ))
+            return res
+        if response.get("ok"):
+            res = response.get("result") or {}
+            rbx.log("lint_project OK: valid={0} ({1} issues, {2} errors)".format(
+                res.get("valid"), res.get("issue_count", 0), res.get("error_count", 0)
+            ))
+            return res
+        error = response.get("error") or {}
+        rbx.log("lint_project FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "lint_project",
+        "Perform static analysis and linting on project hierarchy and scripts.",
+        LINT_PROJECT_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

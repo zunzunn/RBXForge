@@ -1976,6 +1976,26 @@ def scenario_interactive_history_registered():
             proc.proc.kill()
 
 
+def scenario_interactive_lint_registered():
+    """The interactive REPL must recognize the 'lint' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"lint\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("lint_project OK")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes lint")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_part_registered():
     """The interactive REPL must recognize the 'create_part' command.
 
@@ -3897,6 +3917,7 @@ def main():
     scenario_interactive_run_luau_registered()
     scenario_interactive_checkpoints_registered()
     scenario_interactive_history_registered()
+    scenario_interactive_lint_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

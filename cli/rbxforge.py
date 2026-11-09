@@ -3618,6 +3618,12 @@ class RBXForge:
             params = HISTORY_REDO_DEFAULT_PARAMS
         return self.execute_tool("history_redo", params, timeout)
 
+    def lint_project(self, params=None, timeout=10.0):
+        """Perform static project analysis via the registered lint_project tool."""
+        if params is None:
+            params = LINT_PROJECT_DEFAULT_PARAMS
+        return self.execute_tool("lint_project", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 

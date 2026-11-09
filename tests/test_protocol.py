@@ -2016,7 +2016,7 @@ def scenario_tool_registry_metadata():
         "create_part", "create_remote", "create_script", "create_ui", "decompose_intent",
         "delete_instance", "edit_build", "find_instances", "history_redo",
         "history_summary", "history_undo", "insert_asset",
-        "inspect_hierarchy", "inspect_instance", "modify_instance",
+        "inspect_hierarchy", "inspect_instance", "lint_project", "modify_instance",
         "modify_script",
         "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
         "restore_checkpoint", "run_luau", "save_checkpoint",
@@ -2823,6 +2823,28 @@ def scenario_history_tools_validation():
             raise AssertionError("history_summary accepted: {0!r}".format(bad))
 
     print("OK  history_summary, history_undo, and history_redo schema validation")
+
+
+def scenario_lint_project_validation():
+    """lint_project schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("lint_project")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"target_path": "Workspace", "rules": ["deprecated-task-api"]})
+    tool.validate({})
+
+    for bad in [{"target_path": ""}, {"target_path": 123}, {"rules": "not-a-list"}]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("lint_project accepted: {0!r}".format(bad))
+
+    print("OK  lint_project schema validation")
 
 
 def scenario_modify_instance_validation():
@@ -3808,6 +3830,7 @@ def main():
     scenario_run_luau_validation()
     scenario_checkpoint_validation()
     scenario_history_tools_validation()
+    scenario_lint_project_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

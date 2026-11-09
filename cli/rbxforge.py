@@ -1362,6 +1362,27 @@ def history_redo_tool():
     )
 
 
+LINT_PROJECT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256,
+        },
+        "rules": {
+            "type": "array",
+            "items": {"type": "string"},
+            "max_items": 20,
+        },
+    },
+}
+
+LINT_PROJECT_DEFAULT_PARAMS = {
+    "target_path": "Workspace",
+}
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

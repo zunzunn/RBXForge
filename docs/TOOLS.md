@@ -1,18 +1,20 @@
 # RBXForge — Tool System
 
-> **Status:** Twenty-eight tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Twenty-nine tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
-> decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C); the rest is conceptual. The **Phase 4D bounded multi-step
+> decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
+> lint_project in Phase 10A); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
 > `delete_instance` for iterative refinement, Phase 9A adds `analyze_scene` for bounded,
 > deterministic scene summaries, Phase 9B adds `decompose_intent` for natural-language
-> build/edit intent decomposition, and Phase 9C adds `history_summary`, `history_undo`, and
-> `history_redo` for differential transaction tracking and rollback.
+> build/edit intent decomposition, Phase 9C adds `history_summary`, `history_undo`, and
+> `history_redo` for differential transaction tracking and rollback, and Phase 10A adds
+> `lint_project` for static project validation.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -580,6 +582,23 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `history_undo`, `history_redo`: empty parameter objects.
 - **CLI & REPL:** REPL commands `history [limit]`, `undo`, `redo`, plus one-shot flags
   `--history-summary-once`, `--undo-once`, and `--redo-once`.
+
+### lint_project (Phase 10A)
+
+- **Purpose:** Run static analysis and lint checks across the project hierarchy and Luau scripts.
+- **Rule catalogue:**
+  - `deprecated-task-api` (warning): detects global `wait()`, `spawn()`, `delay()`; suggests `task.*`.
+  - `unyielding-loop` (error): detects `while true do` loops lacking yielding calls.
+  - `global-leak` (warning): detects accidental undeclared global variable assignments.
+  - `unanchored-floating-part` (warning): detects unanchored parts at height Y > 2.0.
+  - `orphaned-instance` (error): detects instances referencing non-existent parent paths.
+  - `dangling-primarypart` (error): detects Models referencing missing PrimaryParts.
+  - `naming-whitespace` (warning): detects leading/trailing whitespace in instance names.
+  - `generic-instance-name` (info): detects default container names in complex models.
+- **Inputs:**
+  - `target_path` — optional string (default `"Workspace"`).
+  - `rules` — optional array of rule IDs to run.
+- **CLI & REPL:** REPL command `lint [path]` and one-shot `--lint-project-once [--lint-target PATH]`.
 
 ## Conceptual Tool List
 

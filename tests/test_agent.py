@@ -1052,6 +1052,43 @@ def scenario_agent_history_summary_query():
     print("OK  agent executes history_summary query and reports answer")
 
 
+def scenario_agent_lint_project_reports_issues():
+    """Phase 10A: agent can call lint_project, parse issues, and report findings."""
+    mod = load_agent_module()
+    lint_call = json.dumps({
+        "tool": "lint_project",
+        "arguments": {"target_path": "Workspace"},
+    })
+    final_msg = json.dumps({"message": "I found 1 unanchored floating part in Workspace."})
+    provider = SequenceProvider([lint_call, final_msg])
+    rbx = MultiFakeRBX({
+        "lint_project": {
+            "ok": True,
+            "result": {
+                "valid": False,
+                "issue_count": 1,
+                "error_count": 0,
+                "warning_count": 1,
+                "issues": [
+                    {
+                        "rule_id": "unanchored-floating-part",
+                        "severity": "warning",
+                        "target_path": "Workspace/FloatingPart",
+                        "message": "Part is unanchored at height Y=8.0",
+                    }
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("lint the workspace")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "unanchored" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["lint_project"], result.steps
+    print("OK  agent executes lint_project and reports detected issues")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3495,6 +3532,7 @@ def main():
     scenario_multistep_run_luau_then_report()
     scenario_agent_verified_asset_recommendation()
     scenario_agent_history_summary_query()
+    scenario_agent_lint_project_reports_issues()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

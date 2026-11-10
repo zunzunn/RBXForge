@@ -540,6 +540,8 @@ def build_system_prompt(registry):
         "steps from the plan. It is read-only and never changes the project.\n"
         "- history_summary inspects recent scene mutations in the session transaction log (Phase 9C). "
         "history_undo and history_redo reverse or re-apply mutations via Studio ChangeHistoryService.\n"
+        "- lint_project performs static analysis on project hierarchy and scripts (Phase 10A). "
+        "Use it to check for unanchored floating parts, broken references, and Luau script anti-patterns.\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

@@ -1089,6 +1089,36 @@ def scenario_agent_lint_project_reports_issues():
     print("OK  agent executes lint_project and reports detected issues")
 
 
+def scenario_agent_clean_lint_verification():
+    """Phase 10A: agent verifies clean project when lint_project finds no issues."""
+    mod = load_agent_module()
+    lint_call = json.dumps({
+        "tool": "lint_project",
+        "arguments": {"target_path": "Workspace"},
+    })
+    final_msg = json.dumps({"message": "Project lint passed cleanly with 0 issues."})
+    provider = SequenceProvider([lint_call, final_msg])
+    rbx = MultiFakeRBX({
+        "lint_project": {
+            "ok": True,
+            "result": {
+                "valid": True,
+                "issue_count": 0,
+                "error_count": 0,
+                "warning_count": 0,
+                "issues": [],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("verify project static health")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "cleanly" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["lint_project"], result.steps
+    print("OK  agent verifies clean project when lint_project finds no issues")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3533,6 +3563,7 @@ def main():
     scenario_agent_verified_asset_recommendation()
     scenario_agent_history_summary_query()
     scenario_agent_lint_project_reports_issues()
+    scenario_agent_clean_lint_verification()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

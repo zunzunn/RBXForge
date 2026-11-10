@@ -380,6 +380,19 @@ def scenario_history_undo_redo_intent():
     print("OK  undo, redo, and history intents decompose into history steps")
 
 
+def scenario_lint_project_intent():
+    """Lint requests decompose into lint_project actions."""
+    output = intent.decompose_intent("lint the project in Workspace/Arena", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "lint_project", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/Arena", actions
+    assert res["unsupported_capabilities"] == []
+    print("OK  lint project intent decomposes into lint_project step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -395,6 +408,7 @@ def main():
     scenario_checkpoint_intent()
     scenario_asset_search_intent()
     scenario_history_undo_redo_intent()
+    scenario_lint_project_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

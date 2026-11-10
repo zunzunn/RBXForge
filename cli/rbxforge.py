@@ -544,10 +544,10 @@ def _validate_value(value, spec, path):
         if "enum" in spec and value not in spec["enum"]:
             choices = ", ".join(repr(choice) for choice in spec["enum"])
             return path + " must be one of " + choices
-    elif kind == "number":
+    elif kind in ("number", "integer"):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return path + " must be a number"
-        if spec.get("integer") and value != int(value):
+            return path + (" must be an integer" if kind == "integer" else " must be a number")
+        if (kind == "integer" or spec.get("integer")) and (value != int(value) or isinstance(value, float)):
             return path + " must be an integer"
         if "minimum" in spec and value < spec["minimum"]:
             return path + " must be at least {0}".format(spec["minimum"])
@@ -4076,6 +4076,13 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("              - snapshot scene state at path (defaults to Workspace)")
             print("  restore_checkpoint [name]")
             print("              - restore scene state from a named checkpoint")
+            print("  history [limit]")
+            print("              - show recent scene mutations (default limit: 10)")
+            print("  undo        - undo the last scene mutation via ChangeHistoryService")
+            print("  redo        - redo the last undone mutation via ChangeHistoryService")
+            print("  lint [path]")
+            print("              - perform static analysis and hygiene checks on scripts,")
+            print("                hierarchy, and naming conventions under path (default: Workspace)")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

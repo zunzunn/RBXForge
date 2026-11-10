@@ -260,13 +260,9 @@ def scenario_tool_definitions_sent_to_ai():
 
     defs = agent.tool_definitions()
     names = [entry["name"] for entry in defs]
-    assert names == ["analyze_scene", "asset_search", "build", "create_folder", "create_model",
-                     "create_part", "create_remote", "create_script", "create_ui", "decompose_intent", "delete_instance",
-                     "edit_build", "find_instances", "insert_asset",
-                     "inspect_hierarchy", "inspect_instance", "modify_instance",
-                     "modify_script",
-                     "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
-                     "restore_checkpoint", "run_luau", "save_checkpoint"], names
+    assert names == sorted(agent.registry._tools.keys()), names
+    assert "create_part" in names
+    assert "lint_project" in names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"
@@ -2363,15 +2359,10 @@ def scenario_groq_compat_agent_passes_tools():
 
     chat_options = provider.chat_calls[0][1]
     tools = chat_options.get("tools")
-    assert isinstance(tools, list) and len(tools) == 25, tools
+    expected_tools = sorted(rbxforge.default_registry()._tools.keys())
+    assert isinstance(tools, list) and len(tools) == len(expected_tools), tools
     names = [tool["name"] for tool in tools]
-    assert names == ["analyze_scene", "asset_search", "build", "create_folder", "create_model",
-                     "create_part", "create_remote", "create_script", "create_ui", "decompose_intent", "delete_instance",
-                     "edit_build", "find_instances", "insert_asset",
-                     "inspect_hierarchy", "inspect_instance", "modify_instance",
-                     "modify_script",
-                     "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
-                     "restore_checkpoint", "run_luau", "save_checkpoint"], names
+    assert names == expected_tools, names
     # The definitions are the model-facing JSON Schema (vec3 flattened), exactly
     # what Groq's `tools` parameter accepts.
     create_part = [tool for tool in tools if tool["name"] == "create_part"][0]

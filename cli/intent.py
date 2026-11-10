@@ -978,6 +978,34 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "lint":
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under)\s+([A-Za-z0-9_/]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        actions = [
+            {
+                "tool": "lint_project",
+                "arguments": {"target_path": target_path},
+                "reason": "Perform static analysis and linting across project",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["static linting completed"],
+                "unsupported_capabilities": [],
+                "note": "Ready to lint project using lint_project step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

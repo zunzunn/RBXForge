@@ -212,7 +212,7 @@ def generate_recommendations(metrics, budget):
     """Generate prioritized, actionable performance optimization recommendations."""
     recommendations = []
 
-    if metrics.unanchored_parts > max(50, budget.max_unanchored_parts // 2):
+    if metrics.unanchored_parts >= 50 or (budget.max_unanchored_parts and metrics.unanchored_parts > budget.max_unanchored_parts // 2):
         recommendations.append({
             "category": "physics",
             "message": "Anchor static decorative parts to reduce physics solver recalculations.",

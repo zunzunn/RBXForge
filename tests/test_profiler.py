@@ -99,5 +99,54 @@ class TestLightingAndPhysicsBudgets(unittest.TestCase):
         self.assertEqual(violations[0]["severity"], "error")
 
 
+class TestRecommendationsAndFullScene(unittest.TestCase):
+    """Verify end-to-end scene profiling, nested node flattening, and recommendations."""
+
+    def test_nested_hierarchy_flattening_and_metrics(self):
+        scene = {
+            "className": "Model",
+            "name": "House",
+            "children": [
+                {
+                    "className": "Part",
+                    "name": "Wall",
+                    "anchored": True,
+                    "material": "Wood",
+                    "children": [
+                        {
+                            "className": "PointLight",
+                            "name": "Lamp",
+                            "shadows": True,
+                        }
+                    ],
+                },
+                {
+                    "className": "Part",
+                    "name": "Roof",
+                    "anchored": False,
+                    "material": "WoodPlanks",
+                },
+            ],
+        }
+        report = profiler.profile_scene(scene)
+        self.assertEqual(report["total_instances"], 4)
+        self.assertEqual(report["model_count"], 1)
+        self.assertEqual(report["part_count"], 2)
+        self.assertEqual(report["light_count"], 1)
+        self.assertEqual(report["shadow_casting_lights"], 1)
+        self.assertEqual(report["unanchored_parts"], 1)
+        self.assertTrue(report["healthy"])
+
+    def test_recommendations_generation(self):
+        # Trigger physics and lighting recommendations
+        parts = [{"className": "Part", "anchored": False} for _ in range(60)]
+        lights = [{"className": "PointLight", "shadows": True} for _ in range(25)]
+        report = profiler.profile_scene(parts + lights)
+
+        categories = [r["category"] for r in report["recommendations"]]
+        self.assertIn("physics", categories)
+        self.assertIn("lighting", categories)
+
+
 if __name__ == "__main__":
     unittest.main()

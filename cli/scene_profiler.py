@@ -203,3 +203,52 @@ def analyze_physics_load(nodes):
 
     ratio = float(unanchored_parts) / float(max(1, total_parts))
     return total_parts, unanchored_parts, collidable_parts, ratio
+
+
+def generate_recommendations(metrics, budget):
+    """Generate prioritized, actionable performance optimization recommendations."""
+    recommendations = []
+
+    if metrics.unanchored_parts > max(50, budget.max_unanchored_parts // 2):
+        recommendations.append({
+            "category": "physics",
+            "message": "Anchor static decorative parts to reduce physics solver recalculations.",
+            "impact": "high",
+        })
+
+    if metrics.shadow_casting_lights > max(15, budget.max_lights // 3):
+        recommendations.append({
+            "category": "lighting",
+            "message": "Disable CastShadows on secondary point lights to reduce shadow map rendering passes.",
+            "impact": "medium",
+        })
+
+    if metrics.particle_emitter_count > max(20, budget.max_particle_emitters // 2):
+        recommendations.append({
+            "category": "rendering",
+            "message": "Consolidate particle emitters to preserve GPU fill-rate on mobile and low-end hardware.",
+            "impact": "medium",
+        })
+
+    if metrics.estimated_draw_calls > max(800, budget.max_draw_calls // 2):
+        recommendations.append({
+            "category": "rendering",
+            "message": "Group parts sharing materials and minimize unique transparency layers to improve engine batching.",
+            "impact": "high",
+        })
+
+    if metrics.mesh_part_count > 300:
+        recommendations.append({
+            "category": "memory",
+            "message": "Reuse identical MeshId assets across models to benefit from Roblox geometry instancing.",
+            "impact": "medium",
+        })
+
+    if metrics.part_count > max(2500, budget.max_parts // 2):
+        recommendations.append({
+            "category": "geometry",
+            "message": "Consider enabling StreamingEnabled or chunking models to bound active workspace memory.",
+            "impact": "low",
+        })
+
+    return recommendations

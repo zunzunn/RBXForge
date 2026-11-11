@@ -152,3 +152,26 @@ def calculate_geometry_and_draw_calls(nodes, shadow_lights_count=0):
 
     estimated_calls = opaque_draw_calls + transparent_draw_calls + mesh_calls + shadow_passes
     return total_triangles, estimated_calls
+
+
+def analyze_lighting_and_effects(nodes):
+    """Tally lights, shadow casters, and GPU particle/effect emitters."""
+    light_count = 0
+    shadow_lights = 0
+    particle_count = 0
+
+    light_classes = {"PointLight", "SpotLight", "SurfaceLight"}
+    effect_classes = {"ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles"}
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name in light_classes:
+            light_count += 1
+            if bool(node.get("shadows", True)) or bool(node.get("cast_shadow", True)):
+                shadow_lights += 1
+        elif class_name in effect_classes:
+            particle_count += 1
+
+    return light_count, shadow_lights, particle_count

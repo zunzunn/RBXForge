@@ -1456,6 +1456,57 @@ PROFILE_SCENE_DEFAULT_PARAMS = {
 }
 
 
+def profile_scene_tool():
+    """Build the profile_scene tool (Phase 10B).
+
+    Inspects scene hierarchy under target_path and evaluates performance metrics,
+    draw call estimates, polygon budgets, physics simulation load, and optimization recommendations.
+    """
+
+    def run(rbx, params, timeout):
+        try:
+            import cli.scene_profiler as profiler
+        except ImportError:
+            import scene_profiler as profiler
+
+        target_path = (params or {}).get("target_path", "Workspace")
+        depth = (params or {}).get("depth", 5)
+        budget = (params or {}).get("budget")
+
+        response = rbx.send_request(
+            "profile_scene",
+            {"target_path": target_path, "depth": depth},
+            timeout=timeout,
+        )
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            nodes = result.get("nodes") or result.get("hierarchy") or []
+            report = profiler.profile_scene(nodes, budget=budget)
+            report["target_path"] = target_path
+            rbx.log(
+                "profile_scene OK: {0} instances, {1} tris, {2} draw calls (healthy={3})".format(
+                    report.get("total_instances", 0),
+                    report.get("estimated_triangles", 0),
+                    report.get("estimated_draw_calls", 0),
+                    report.get("healthy", True),
+                )
+            )
+            return report
+
+        error = (response or {}).get("error") or {}
+        rbx.log("profile_scene FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "profile_scene",
+        "Perform comprehensive performance diagnostics, draw call estimation, and budget verification.",
+        PROFILE_SCENE_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

@@ -252,3 +252,98 @@ def generate_recommendations(metrics, budget):
         })
 
     return recommendations
+
+
+def _flatten_nodes(scene_nodes):
+    """Recursively flatten hierarchy trees into a list of node dictionaries."""
+    flat = []
+    if isinstance(scene_nodes, dict):
+        stack = [scene_nodes]
+    elif isinstance(scene_nodes, list):
+        stack = list(scene_nodes)
+    else:
+        return flat
+
+    while stack:
+        current = stack.pop(0)
+        if isinstance(current, dict):
+            flat.append(current)
+            children = current.get("children") or []
+            if isinstance(children, list):
+                for child in children:
+                    if isinstance(child, dict):
+                        stack.append(child)
+    return flat
+
+
+def profile_scene(scene_nodes, budget=None):
+    """Run full performance profiling and budget verification over a scene hierarchy.
+
+    Accepts a flat node list or nested hierarchy tree. Returns a serializable
+    metrics dictionary including geometry, draw calls, physics load, budget
+    violations, and optimization recommendations.
+    """
+    if budget is None:
+        budget = ProfileBudget()
+    elif isinstance(budget, dict):
+        budget = ProfileBudget(**budget)
+
+    nodes = _flatten_nodes(scene_nodes)
+    metrics = SceneMetrics()
+    metrics.total_instances = len(nodes)
+
+    base_part_classes = {
+        "Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart",
+        "SpawnLocation", "UnionOperation", "NegateOperation",
+    }
+    script_classes = {"Script", "LocalScript", "ModuleScript"}
+
+    for node in nodes:
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name in base_part_classes:
+            metrics.part_count += 1
+            mat = str(node.get("material", "Plastic") or "Plastic")
+            metrics.materials_used[mat] = metrics.materials_used.get(mat, 0) + 1
+            if class_name == "MeshPart":
+                metrics.mesh_part_count += 1
+        elif class_name == "Model":
+            metrics.model_count += 1
+        elif class_name == "Folder":
+            metrics.folder_count += 1
+        elif class_name in script_classes:
+            metrics.script_count += 1
+
+    light_count, shadow_lights, particle_count = analyze_lighting_and_effects(nodes)
+    metrics.light_count = light_count
+    metrics.shadow_casting_lights = shadow_lights
+    metrics.particle_emitter_count = particle_count
+
+    _, unanchored, collidable, _ = analyze_physics_load(nodes)
+    metrics.unanchored_parts = unanchored
+    metrics.collidable_parts = collidable
+
+    triangles, draw_calls = calculate_geometry_and_draw_calls(nodes, shadow_lights)
+    metrics.estimated_triangles = triangles
+    metrics.estimated_draw_calls = draw_calls
+
+    # Budget threshold validations
+    def _check_budget(metric_name, actual, limit):
+        if actual > limit:
+            metrics.budget_violations.append({
+                "metric": metric_name,
+                "actual": actual,
+                "budget": limit,
+                "severity": "error" if actual > (limit * 1.5) else "warning",
+            })
+
+    _check_budget("max_instances", metrics.total_instances, budget.max_instances)
+    _check_budget("max_parts", metrics.part_count, budget.max_parts)
+    _check_budget("max_triangles", metrics.estimated_triangles, budget.max_triangles)
+    _check_budget("max_draw_calls", metrics.estimated_draw_calls, budget.max_draw_calls)
+    _check_budget("max_unanchored_parts", metrics.unanchored_parts, budget.max_unanchored_parts)
+    _check_budget("max_lights", metrics.light_count, budget.max_lights)
+    _check_budget("max_particle_emitters", metrics.particle_emitter_count, budget.max_particle_emitters)
+    _check_budget("max_scripts", metrics.script_count, budget.max_scripts)
+
+    metrics.recommendations = generate_recommendations(metrics, budget)
+    return metrics.to_dict()

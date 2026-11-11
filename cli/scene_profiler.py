@@ -169,7 +169,10 @@ def analyze_lighting_and_effects(nodes):
         class_name = str(node.get("className") or node.get("class") or "").strip()
         if class_name in light_classes:
             light_count += 1
-            if bool(node.get("shadows", True)) or bool(node.get("cast_shadow", True)):
+            has_shadows = node.get("shadows")
+            if has_shadows is None:
+                has_shadows = node.get("cast_shadow", True)
+            if bool(has_shadows):
                 shadow_lights += 1
         elif class_name in effect_classes:
             particle_count += 1

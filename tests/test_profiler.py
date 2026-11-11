@@ -57,5 +57,47 @@ class TestGeometryAndTriangleEstimation(unittest.TestCase):
         self.assertEqual(calls, 5)
 
 
+class TestLightingAndPhysicsBudgets(unittest.TestCase):
+    """Verify lighting, particle effect, and physics budget calculations."""
+
+    def test_lighting_and_effect_tally(self):
+        nodes = [
+            {"className": "PointLight", "shadows": True},
+            {"className": "SpotLight", "shadows": False},
+            {"className": "SurfaceLight", "shadows": True},
+            {"className": "ParticleEmitter"},
+            {"className": "Beam"},
+        ]
+        lights, shadow_lights, effects = profiler.analyze_lighting_and_effects(nodes)
+        self.assertEqual(lights, 3)
+        self.assertEqual(shadow_lights, 2)
+        self.assertEqual(effects, 2)
+
+    def test_physics_anchoring_and_collisions(self):
+        nodes = [
+            {"className": "Part", "anchored": True, "can_collide": True},
+            {"className": "Part", "anchored": False, "can_collide": True},
+            {"className": "Part", "anchored": False, "can_collide": False},
+        ]
+        total, unanchored, collidable, ratio = profiler.analyze_physics_load(nodes)
+        self.assertEqual(total, 3)
+        self.assertEqual(unanchored, 2)
+        self.assertEqual(collidable, 2)
+        self.assertAlmostEqual(ratio, 2.0 / 3.0)
+
+    def test_budget_violations_flagged(self):
+        scene = [
+            {"className": "Part", "anchored": False} for _ in range(50)
+        ]
+        budget = profiler.ProfileBudget(max_unanchored_parts=20)
+        report = profiler.profile_scene(scene, budget=budget)
+        self.assertFalse(report["healthy"])
+        violations = report["budget_violations"]
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0]["metric"], "max_unanchored_parts")
+        self.assertEqual(violations[0]["actual"], 50)
+        self.assertEqual(violations[0]["severity"], "error")
+
+
 if __name__ == "__main__":
     unittest.main()

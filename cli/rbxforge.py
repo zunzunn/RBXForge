@@ -1421,6 +1421,41 @@ def lint_project_tool():
     )
 
 
+PROFILE_SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256,
+        },
+        "depth": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+        },
+        "budget": {
+            "type": "object",
+            "properties": {
+                "max_instances": {"type": "integer", "minimum": 1},
+                "max_parts": {"type": "integer", "minimum": 1},
+                "max_triangles": {"type": "integer", "minimum": 1},
+                "max_draw_calls": {"type": "integer", "minimum": 1},
+                "max_unanchored_parts": {"type": "integer", "minimum": 0},
+                "max_lights": {"type": "integer", "minimum": 0},
+                "max_particle_emitters": {"type": "integer", "minimum": 0},
+                "max_scripts": {"type": "integer", "minimum": 0},
+            },
+        },
+    },
+}
+
+PROFILE_SCENE_DEFAULT_PARAMS = {
+    "target_path": "Workspace",
+    "depth": 5,
+}
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

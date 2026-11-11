@@ -83,3 +83,72 @@ class SceneMetrics:
             "recommendations": list(self.recommendations),
             "healthy": len(self.budget_violations) == 0,
         }
+
+
+def estimate_instance_triangles(node):
+    """Estimate polygon/triangle count for a given scene node."""
+    if not isinstance(node, dict):
+        return 0
+    class_name = str(node.get("className") or node.get("class") or "").strip()
+    if not class_name:
+        return 0
+
+    if class_name == "MeshPart":
+        return int(node.get("triangle_count") or 1200)
+    elif class_name in ("UnionOperation", "NegateOperation"):
+        return int(node.get("triangle_count") or 1500)
+    elif class_name == "WedgePart":
+        return 10
+    elif class_name == "CornerWedgePart":
+        return 8
+    elif class_name == "TrussPart":
+        return 16
+    elif class_name in ("Part", "SpawnLocation"):
+        shape = str(node.get("shape") or "Block").strip().lower()
+        if shape == "ball":
+            return 96
+        elif shape == "cylinder":
+            return 120
+        return 12
+    return 0
+
+
+def calculate_geometry_and_draw_calls(nodes, shadow_lights_count=0):
+    """Estimate total triangles and GPU draw calls across scene instances."""
+    total_triangles = 0
+    opaque_batches = {}  # (material, cast_shadow) -> count
+    transparent_parts = 0
+    mesh_calls = 0
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        triangles = estimate_instance_triangles(node)
+        total_triangles += triangles
+
+        if class_name in ("Part", "SpawnLocation", "WedgePart", "CornerWedgePart", "TrussPart"):
+            transparency = float(node.get("transparency", 0.0) or 0.0)
+            material = str(node.get("material", "Plastic") or "Plastic")
+            cast_shadow = bool(node.get("cast_shadow", True))
+            if transparency > 0.0:
+                transparent_parts += 1
+            else:
+                key = (material, cast_shadow)
+                opaque_batches[key] = opaque_batches.get(key, 0) + 1
+        elif class_name in ("MeshPart", "UnionOperation", "NegateOperation"):
+            mesh_calls += 1
+
+    # Base batching: Roblox batches up to ~250 opaque static parts of the same material
+    opaque_draw_calls = 0
+    for count in opaque_batches.values():
+        opaque_draw_calls += (count + 249) // 250
+
+    # Transparent parts usually require separate sorting or distinct calls
+    transparent_draw_calls = transparent_parts
+
+    # Shadow-casting lights generate additional shadow map render passes (~2 calls per light)
+    shadow_passes = shadow_lights_count * 2
+
+    estimated_calls = opaque_draw_calls + transparent_draw_calls + mesh_calls + shadow_passes
+    return total_triangles, estimated_calls

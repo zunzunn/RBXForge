@@ -175,3 +175,31 @@ def analyze_lighting_and_effects(nodes):
             particle_count += 1
 
     return light_count, shadow_lights, particle_count
+
+
+def analyze_physics_load(nodes):
+    """Assess physics engine simulation overhead by inspecting anchoring and collisions."""
+    total_parts = 0
+    unanchored_parts = 0
+    collidable_parts = 0
+
+    base_part_classes = {
+        "Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart",
+        "SpawnLocation", "UnionOperation", "NegateOperation",
+    }
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name in base_part_classes:
+            total_parts += 1
+            anchored = bool(node.get("anchored", True))
+            can_collide = bool(node.get("can_collide", node.get("cancollide", True)))
+            if not anchored:
+                unanchored_parts += 1
+            if can_collide:
+                collidable_parts += 1
+
+    ratio = float(unanchored_parts) / float(max(1, total_parts))
+    return total_parts, unanchored_parts, collidable_parts, ratio

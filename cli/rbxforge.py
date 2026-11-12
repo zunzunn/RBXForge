@@ -4358,6 +4358,18 @@ def main(argv=None):
         help="target hierarchy path for --lint-project-once (defaults to Workspace)",
     )
     parser.add_argument(
+        "--profile-scene-once", action="store_true",
+        help="wait for the plugin to connect, run scene performance diagnostics and budget analysis, report, then exit",
+    )
+    parser.add_argument(
+        "--profile-target", default=None,
+        help="target hierarchy path for --profile-scene-once (defaults to Workspace)",
+    )
+    parser.add_argument(
+        "--profile-depth", type=int, default=5,
+        help="depth limit for --profile-scene-once (defaults to 5)",
+    )
+    parser.add_argument(
         "--checkpoint-name", default=None,
         help="checkpoint name for --save-checkpoint-once and --restore-checkpoint-once",
     )
@@ -4586,6 +4598,15 @@ def main(argv=None):
             if args.lint_target:
                 params["target_path"] = args.lint_target
             return 0 if rbx.lint_project(params, timeout=args.request_timeout) else 4
+        if args.profile_scene_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(PROFILE_SCENE_DEFAULT_PARAMS)
+            if args.profile_target:
+                params["target_path"] = args.profile_target
+            if args.profile_depth:
+                params["depth"] = args.profile_depth
+            return 0 if rbx.profile_scene(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

@@ -542,6 +542,8 @@ def build_system_prompt(registry):
         "history_undo and history_redo reverse or re-apply mutations via Studio ChangeHistoryService.\n"
         "- lint_project performs static analysis on project hierarchy and scripts (Phase 10A). "
         "Use it to check for unanchored floating parts, broken references, and Luau script anti-patterns.\n"
+        "- profile_scene performs scene performance diagnostics and budget analysis (Phase 10B). "
+        "Use it to evaluate draw calls, triangle counts, physics load, and performance bottlenecks.\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

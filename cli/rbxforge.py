@@ -3712,6 +3712,12 @@ class RBXForge:
             params = LINT_PROJECT_DEFAULT_PARAMS
         return self.execute_tool("lint_project", params, timeout)
 
+    def profile_scene(self, params=None, timeout=10.0):
+        """Perform scene profiling and budget diagnostics via the registered profile_scene tool."""
+        if params is None:
+            params = PROFILE_SCENE_DEFAULT_PARAMS
+        return self.execute_tool("profile_scene", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 

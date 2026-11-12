@@ -1934,6 +1934,50 @@ def scenario_profile_scene_failure():
             proc.proc.kill()
 
 
+def scenario_profile_scene_cli_depth_and_target_flags():
+    """--profile-scene-once passes --profile-target and --profile-depth correctly."""
+    proc = Proc(
+        "--profile-scene-once",
+        "--profile-target", "Workspace.Arena",
+        "--profile-depth", "8",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "profile_scene", req
+        assert req["payload"]["params"]["target_path"] == "Workspace.Arena", req
+        assert req["payload"]["params"]["depth"] == 8, req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "nodes": [{"name": "ArenaPart", "className": "Part"}],
+                    "count": 1,
+                    "truncated": False,
+                    "target_path": "Workspace.Arena",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  --profile-scene-once with custom target and depth passes arguments cleanly")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4099,6 +4143,7 @@ def main():
     scenario_lint_project_failure()
     scenario_profile_scene_success()
     scenario_profile_scene_failure()
+    scenario_profile_scene_cli_depth_and_target_flags()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

@@ -2054,6 +2054,75 @@ local function handleLintProject(id, params)
 	})
 end
 
+-- Builds a profile-enriched tree of scene instances (Phase 10B).
+local function buildProfileTree(instance, maxDepth)
+	local out = {
+		name = instance.Name,
+		className = instance.ClassName,
+	}
+	pcall(function()
+		if instance:IsA("BasePart") then
+			out.anchored = instance.Anchored
+			out.can_collide = instance.CanCollide
+			out.cast_shadow = instance.CastShadow
+			out.transparency = instance.Transparency
+			out.material = tostring(instance.Material.Name or instance.Material)
+			if instance:IsA("Part") then
+				out.shape = tostring(instance.Shape.Name or instance.Shape)
+			end
+		elseif instance:IsA("Light") then
+			out.shadows = instance.Shadows
+		end
+	end)
+
+	local children = instance:GetChildren()
+	local count = 1
+	local truncated = false
+	if maxDepth <= 1 then
+		out.children = {}
+		if #children > 0 then
+			truncated = true
+		end
+	else
+		local nodes = {}
+		for _, child in ipairs(children) do
+			local childNode, childCount, childTrunc = buildProfileTree(child, maxDepth - 1)
+			table.insert(nodes, childNode)
+			count = count + childCount
+			if childTrunc then
+				truncated = true
+			end
+		end
+		out.children = nodes
+	end
+	return out, count, truncated
+end
+
+local function handleProfileScene(id, params)
+	params = params or {}
+	local targetPath = params.target_path or "Workspace"
+	local depth = params.depth or 5
+	local maxDepth = math.clamp(math.floor(depth), 1, 10)
+
+	local segments = splitPathSegments(targetPath)
+	local root = resolveInstance(segments)
+	if not root then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = string.format("target instance %q not found", targetPath),
+		})
+	end
+
+	local treeNode, totalCount, truncated = buildProfileTree(root, maxDepth)
+	log(string.format("profile_scene OK: %d instances under %s", totalCount, targetPath))
+	return sendResponse(id, true, {
+		nodes = { treeNode },
+		count = totalCount,
+		truncated = truncated,
+		target_path = targetPath,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2084,6 +2153,7 @@ registerTool("inspect_instance", handleInspectInstance)
 registerTool("insert_asset", handleInsertAsset)
 registerTool("delete_instance", handleDeleteInstance)
 registerTool("lint_project", handleLintProject)
+registerTool("profile_scene", handleProfileScene)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

@@ -205,7 +205,7 @@ def parse_agent_reply(text):
 #: verification step before the loop ends; Phase 7C: insert_asset does the
 #: same so the model can verify the placed asset; Phase 9C: history_undo and history_redo
 #: execute single-step differential rollbacks; Phase 10A: lint_project is a read-only
-#: query tool that leaves the loop active).
+#: query tool; Phase 10B: profile_scene is a read-only diagnostics query tool).
 ACTION_TOOLS = frozenset(
     {
         "create_part",

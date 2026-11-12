@@ -2942,6 +2942,36 @@ def scenario_lint_project_validation():
     print("OK  lint_project schema validation")
 
 
+def scenario_profile_scene_validation():
+    """profile_scene schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("profile_scene")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"target_path": "Workspace", "depth": 5})
+    tool.validate({})
+    tool.validate({"budget": {"max_instances": 500, "max_parts": 200}})
+
+    for bad in [
+        {"target_path": ""},
+        {"depth": 0},
+        {"depth": 11},
+        {"depth": "deep"},
+        {"budget": "not-an-object"},
+        {"budget": {"max_instances": -5}},
+    ]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("profile_scene accepted: {0!r}".format(bad))
+
+    print("OK  profile_scene schema validation")
+
+
 def scenario_modify_instance_validation():
     """modify_instance must validate path + the property allowlist strictly:
     valid BasePart and SpawnLocation modifications pass, unknown properties,
@@ -3926,6 +3956,7 @@ def main():
     scenario_checkpoint_validation()
     scenario_history_tools_validation()
     scenario_lint_project_validation()
+    scenario_profile_scene_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

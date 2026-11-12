@@ -4017,6 +4017,12 @@ def repl(rbx, console, prompt="RBXForge> "):
             if after:
                 params["target_path"] = after
             rbx.lint_project(params)
+        elif command == "profile":
+            after = line.strip()[len(command):].strip()
+            params = dict(PROFILE_SCENE_DEFAULT_PARAMS)
+            if after:
+                params["target_path"] = after
+            rbx.profile_scene(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4177,6 +4183,9 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  lint [path]")
             print("              - perform static analysis and hygiene checks on scripts,")
             print("                hierarchy, and naming conventions under path (default: Workspace)")
+            print("  profile [path]")
+            print("              - run performance diagnostics and budget analysis on")
+            print("                instances under path (default: Workspace)")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

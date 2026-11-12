@@ -1852,6 +1852,88 @@ def scenario_lint_project_failure():
             proc.proc.kill()
 
 
+def scenario_profile_scene_success():
+    """--profile-scene-once waits for plugin, sends profile_scene request, and exits 0."""
+    proc = Proc("--profile-scene-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "profile_scene", req
+        assert req["payload"]["params"]["target_path"] == "Workspace", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "nodes": [
+                        {
+                            "name": "Part1",
+                            "className": "Part",
+                            "material": "Plastic",
+                            "anchored": True,
+                        }
+                    ],
+                    "count": 1,
+                    "truncated": False,
+                    "target_path": "Workspace",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("profile_scene OK"), proc._output()
+        print("OK  profile_scene request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_profile_scene_failure():
+    """--profile-scene-once reports failure response with exit 4."""
+    proc = Proc("--profile-scene-once", "--profile-target", "Workspace/MissingFolder", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "profile_scene", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {
+                    "code": "not_found",
+                    "message": "target instance not found",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("profile_scene FAILED"), proc._output()
+        print("OK  profile_scene failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -3995,6 +4077,8 @@ def main():
     scenario_undo_success()
     scenario_lint_project_success()
     scenario_lint_project_failure()
+    scenario_profile_scene_success()
+    scenario_profile_scene_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

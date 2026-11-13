@@ -263,6 +263,7 @@ def scenario_tool_definitions_sent_to_ai():
     assert names == sorted(agent.registry._tools.keys()), names
     assert "create_part" in names
     assert "lint_project" in names
+    assert "profile_scene" in names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"
@@ -1113,6 +1114,43 @@ def scenario_agent_clean_lint_verification():
     assert "cleanly" in result.message, result
     assert [step["tool"] for step in result.steps] == ["lint_project"], result.steps
     print("OK  agent verifies clean project when lint_project finds no issues")
+
+
+def scenario_agent_profile_scene_reports_metrics():
+    """Phase 10B: agent executes profile_scene and reports performance findings."""
+    mod = load_agent_module()
+    profile_call = json.dumps({
+        "tool": "profile_scene",
+        "arguments": {"target_path": "Workspace"},
+    })
+    final_msg = json.dumps({"message": "Scene profile: 1200 triangles, 15 draw calls, 1 budget warning."})
+    provider = SequenceProvider([profile_call, final_msg])
+    rbx = MultiFakeRBX({
+        "profile_scene": {
+            "ok": True,
+            "result": {
+                "total_instances": 10,
+                "estimated_triangles": 1200,
+                "estimated_draw_calls": 15,
+                "healthy": False,
+                "budget_violations": [
+                    {
+                        "metric": "max_unanchored_parts",
+                        "actual": 8,
+                        "budget": 5,
+                        "severity": "warning",
+                    }
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("profile the scene performance")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "triangles" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["profile_scene"], result.steps
+    print("OK  agent executes profile_scene and reports performance metrics")
 
 
 def scenario_agent_history_undo_action():
@@ -3555,6 +3593,7 @@ def main():
     scenario_agent_history_summary_query()
     scenario_agent_lint_project_reports_issues()
     scenario_agent_clean_lint_verification()
+    scenario_agent_profile_scene_reports_metrics()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

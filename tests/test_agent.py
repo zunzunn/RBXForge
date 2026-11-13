@@ -1183,6 +1183,60 @@ def scenario_agent_clean_profile_verification():
     print("OK  agent verifies healthy scene with zero budget violations")
 
 
+def scenario_agent_analyze_then_profile_scene():
+    """Phase 10B: multi-step flow chaining analyze_scene then profile_scene."""
+    mod = load_agent_module()
+    step1_call = json.dumps({
+        "tool": "analyze_scene",
+        "arguments": {"depth": 3},
+    })
+    step2_call = json.dumps({
+        "tool": "profile_scene",
+        "arguments": {"target_path": "Workspace"},
+    })
+    final_msg = json.dumps({
+        "message": "The Workspace contains a SpawnLocation and Baseplate with 120 triangles and healthy performance."
+    })
+    provider = SequenceProvider([step1_call, step2_call, final_msg])
+    rbx = MultiFakeRBX({
+        "inspect_hierarchy": {
+            "ok": True,
+            "result": {
+                "tree": [
+                    {
+                        "name": "Workspace",
+                        "className": "Workspace",
+                        "children": [
+                            {"name": "SpawnLocation", "className": "SpawnLocation"},
+                            {"name": "Baseplate", "className": "Part"},
+                        ],
+                    }
+                ],
+                "total_nodes": 3,
+                "truncated": False,
+            },
+        },
+        "profile_scene": {
+            "ok": True,
+            "result": {
+                "total_instances": 5,
+                "estimated_triangles": 120,
+                "estimated_draw_calls": 2,
+                "healthy": True,
+                "budget_violations": [],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("inspect the workspace layout and check its performance")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "SpawnLocation" in result.message, result
+    assert "120 triangles" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["analyze_scene", "profile_scene"], result.steps
+    print("OK  agent chains analyze_scene with profile_scene in a multi-step query flow")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3625,6 +3679,7 @@ def main():
     scenario_agent_clean_lint_verification()
     scenario_agent_profile_scene_reports_metrics()
     scenario_agent_clean_profile_verification()
+    scenario_agent_analyze_then_profile_scene()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

@@ -304,6 +304,9 @@ def _extract_target(tokens):
     # Then check lint keywords
     if "lint" in tokens or "linting" in tokens:
         return "lint"
+    # Then check profile and performance diagnostics keywords
+    if "profile" in tokens or "profiling" in tokens or "performance" in tokens or "budget" in tokens or "budgets" in tokens:
+        return "profile"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -526,6 +529,10 @@ def classify_intent(request):
 
     if target == "lint":
         return {"action": "query", "target": "lint", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "profile":
+        return {"action": "query", "target": "profile", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an

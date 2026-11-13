@@ -1153,6 +1153,36 @@ def scenario_agent_profile_scene_reports_metrics():
     print("OK  agent executes profile_scene and reports performance metrics")
 
 
+def scenario_agent_clean_profile_verification():
+    """Phase 10B: agent verifies scene when profile_scene reports healthy with no violations."""
+    mod = load_agent_module()
+    profile_call = json.dumps({
+        "tool": "profile_scene",
+        "arguments": {"target_path": "Workspace"},
+    })
+    final_msg = json.dumps({"message": "Scene is healthy and within all performance budgets with 0 violations."})
+    provider = SequenceProvider([profile_call, final_msg])
+    rbx = MultiFakeRBX({
+        "profile_scene": {
+            "ok": True,
+            "result": {
+                "total_instances": 12,
+                "estimated_triangles": 300,
+                "estimated_draw_calls": 3,
+                "healthy": True,
+                "budget_violations": [],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("check if scene meets performance budgets")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "within all performance budgets" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["profile_scene"], result.steps
+    print("OK  agent verifies healthy scene with zero budget violations")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3594,6 +3624,7 @@ def main():
     scenario_agent_lint_project_reports_issues()
     scenario_agent_clean_lint_verification()
     scenario_agent_profile_scene_reports_metrics()
+    scenario_agent_clean_profile_verification()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

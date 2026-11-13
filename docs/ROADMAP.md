@@ -964,6 +964,25 @@ mutations executed during a session.
 - Tool integration: `lint_project` registered in tool registry, exposed in CLI (`--lint-project-once`), REPL (`lint [path]`), and Agent loop.
 - Plugin inspection: `plugin/rbxforge.lua` hierarchy and script collection handler.
 
+### Phase 10B — Scene Profiler & Performance Diagnostics
+
+> **Status:** Done. `profile_scene` tool evaluates GPU draw call estimation, polygon
+> budgets, lighting overhead, physics solver loads, and provides prioritized optimization recommendations.
+
+**Goal:** empower developers and autonomous agents to diagnose performance bottlenecks and enforce budget constraints across complex scenes.
+
+**Deliverables:**
+
+- `cli/scene_profiler.py`: deterministic performance diagnostics engine with `ProfileBudget` and `SceneMetrics`.
+- Core capabilities:
+  - Triangle estimation across primitive shapes, CSG unions, and MeshParts.
+  - Draw call estimation modeling Roblox material batching, transparency sorting, and shadow maps.
+  - Physics load analysis inspecting unanchored part counts and collision overhead.
+  - Lighting and emitter budget tracking for shadow-casting lights and particle emitters.
+  - Automated optimization recommendations targeting high-impact bottlenecks.
+- Tool integration: `profile_scene` registered in tool registry, exposed in CLI (`--profile-scene-once`), REPL (`profile [path]`), and Agent loop.
+- Plugin inspection: `plugin/rbxforge.lua` `buildProfileTree` and `handleProfileScene` handler.
+
 ---
 
 ## No Dates
@@ -991,4 +1010,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 7 — Autonomous Game Development | **In progress** (7A asset discovery done: `asset_search` searches the public Roblox Creator Store over the Open Cloud API — read-only, local HTTP, no plugin/Studio changes; exposed to the REPL, the one-shot CLI, and the agent without ending the agent loop; 7B asset ranking done: `recommend_assets` ranks search results into a bounded, deterministic, explainable recommendation list — read-only, no extra API calls, likewise exposed; 7C asset insertion done: `insert_asset` inserts a Creator Store asset by an id a prior search/ranking returned — ids are never invented, placement is explicit/near-a-reference/default; 7D verification done: after `insert_asset` the Agent automatically verifies the placed instance with `inspect_instance` and fails closed on mismatch/missing/timeout, and the plugin defends against silent parenting failures, duplicate-name exhaustion, and inconsistent paths; 7E asset filtering & verification done: creator verification badge bonus/filtering and minimum rating threshold support across asset_search, recommend_assets, CLI, Agent loop, and intent decomposition) |
 | Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 8E scene checkpoints done: `save_checkpoint` and `restore_checkpoint` provide state snapshot capture and rollback in Studio. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |
 | Phase 9 — Session History & Undo/Redo | **Done** (9A scene analysis done; 9B intent decomposition done; 9C differential undo/redo session history done) |
-| Phase 10 — Static Analysis, Profiling & Scene Healing | **In progress** (10A project linting and static code validation done: `lint_project`) |
+| Phase 10 — Static Analysis, Profiling & Scene Healing | **In progress** (10A project linting and static code validation done: `lint_project`; 10B scene profiling and performance diagnostics done: `profile_scene`) |

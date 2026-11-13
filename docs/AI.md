@@ -365,6 +365,16 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
 - Indexing / selective pre-loading of persistent project context remains a long-term, phased
   capability (Phase 4 in [ROADMAP.md](./ROADMAP.md)).
 
+## Scene Analysis & Performance Diagnostics (Phases 9 & 10)
+
+- The Agent loop incorporates static code and hierarchy validation (`lint_project`, Phase 10A)
+  and performance diagnostics (`profile_scene`, Phase 10B) as read-only query tools.
+- Calling `lint_project` or `profile_scene` does not end the Agent loop. Instead, the model
+  receives compacted issues, draw call estimates, polygon counts, physics solver loads, and
+  recommendations, enabling it to verify scene health before or after mutations.
+- The `decompose_intent` engine (Phase 9B) detects performance profiling queries and maps them
+  into bounded `profile_scene` tool calls with target hierarchy paths and optional budget constraints.
+
 ## Failure Handling (Implemented at the provider + agent layers)
 
 - Provider failures (connection, timeout, invalid response) are surfaced as typed errors so the

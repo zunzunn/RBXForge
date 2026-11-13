@@ -393,6 +393,19 @@ def scenario_lint_project_intent():
     print("OK  lint project intent decomposes into lint_project step")
 
 
+def scenario_profile_scene_intent():
+    """Profile requests decompose into profile_scene actions."""
+    output = intent.decompose_intent("profile scene performance in Workspace/Arena", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "profile_scene", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/Arena", actions
+    assert res["unsupported_capabilities"] == []
+    print("OK  profile scene intent decomposes into profile_scene step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -409,6 +422,7 @@ def main():
     scenario_asset_search_intent()
     scenario_history_undo_redo_intent()
     scenario_lint_project_intent()
+    scenario_profile_scene_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

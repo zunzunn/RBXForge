@@ -2259,7 +2259,7 @@ def scenario_tool_registry_metadata():
         "history_summary", "history_undo", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "lint_project", "modify_instance",
         "modify_script",
-        "plan_build", "plan_scene", "recent_build_context", "recommend_assets",
+        "plan_build", "plan_scene", "profile_scene", "recent_build_context", "recommend_assets",
         "restore_checkpoint", "run_luau", "save_checkpoint",
     ], tools
 

@@ -406,6 +406,19 @@ def scenario_profile_scene_intent():
     print("OK  profile scene intent decomposes into profile_scene step")
 
 
+def scenario_profile_scene_custom_budget_intent():
+    """Profile requests with custom budget parameters."""
+    output = intent.decompose_intent("profile scene under Workspace.Map with budget max_triangles 50000", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "profile_scene", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace.Map", actions
+    assert actions[0]["arguments"]["budget"] == {"max_triangles": 50000}, actions
+    print("OK  profile scene with custom budget constraints decomposes cleanly")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -423,6 +436,7 @@ def main():
     scenario_history_undo_redo_intent()
     scenario_lint_project_intent()
     scenario_profile_scene_intent()
+    scenario_profile_scene_custom_budget_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

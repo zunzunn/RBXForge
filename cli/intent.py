@@ -1015,13 +1015,19 @@ def decompose_intent(request, scene_summary=None):
 
     if target == "profile":
         target_path = "Workspace"
-        m = re.search(r"(?:in|at|for|under)\s+([A-Za-z0-9_/]+)", request)
+        m = re.search(r"(?:in|at|for|under)\s+([A-Za-z0-9_/.]+)", request)
         if m:
             target_path = m.group(1).strip()
+        args = {"target_path": target_path}
+        m_budget = re.search(r"budget\s+([a-z_]+)\s+(\d+)", request)
+        if m_budget:
+            metric_key = m_budget.group(1)
+            val = int(m_budget.group(2))
+            args["budget"] = {metric_key: val}
         actions = [
             {
                 "tool": "profile_scene",
-                "arguments": {"target_path": target_path},
+                "arguments": args,
                 "reason": "Perform performance diagnostics, draw call estimation, and budget checks",
                 "depends_on": [],
             }

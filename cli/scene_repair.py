@@ -178,3 +178,36 @@ def repair_prune_orphaned_instances(nodes, dry_run=False):
                 node["pruned"] = True
 
     return actions
+
+
+def repair_optimize_lighting_shadows(nodes, max_shadow_lights=15, dry_run=False):
+    """Disable shadow casting on secondary point/spot lights exceeding the performance budget."""
+    actions = []
+    light_classes = {"PointLight", "SpotLight", "SurfaceLight"}
+    shadow_count = 0
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name in light_classes:
+            has_shadows = bool(node.get("shadows", node.get("cast_shadow", True)))
+            if has_shadows:
+                shadow_count += 1
+                if shadow_count > max_shadow_lights:
+                    path = str(node.get("path") or node.get("name") or "Light")
+                    action = RepairAction(
+                        rule_id="disable-shadows",
+                        target_path=path,
+                        property_name="shadows",
+                        old_value=True,
+                        new_value=False,
+                        message="Disabled shadow casting on secondary light to optimize draw call passes",
+                    )
+                    actions.append(action)
+                    if not dry_run:
+                        node["shadows"] = False
+                        if "cast_shadow" in node:
+                            node["cast_shadow"] = False
+
+    return actions

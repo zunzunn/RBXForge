@@ -1507,6 +1507,93 @@ def profile_scene_tool():
     )
 
 
+REPAIR_SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256,
+        },
+        "rules": {
+            "type": "array",
+            "items": {"type": "string"},
+            "max_items": 20,
+        },
+        "dry_run": {
+            "type": "boolean",
+        },
+    },
+}
+
+REPAIR_SCENE_DEFAULT_PARAMS = {
+    "target_path": "Workspace",
+    "dry_run": False,
+}
+
+
+def repair_scene_tool():
+    """Build the repair_scene tool (Phase 10C).
+
+    Executes automated, reversible repairs on scene hierarchy defects:
+    anchoring floating parts, resolving dangling PrimaryParts, sanitizing naming defects,
+    pruning orphans, and optimizing secondary lighting shadows.
+    """
+
+    def run(rbx, params, timeout):
+        try:
+            import cli.scene_repair as repair
+        except ImportError:
+            import scene_repair as repair
+
+        target_path = (params or {}).get("target_path", "Workspace")
+        rules = (params or {}).get("rules")
+        dry_run = bool((params or {}).get("dry_run", False))
+
+        response = rbx.send_request(
+            "repair_scene",
+            {"target_path": target_path, "rules": rules, "dry_run": dry_run},
+            timeout=timeout,
+        )
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            actions = result.get("actions") or []
+            repaired_count = result.get("repaired_count", len(actions))
+            if not dry_run and getattr(rbx, "history", None) is not None:
+                for act in actions:
+                    rbx.history.record(
+                        tool="repair_scene",
+                        target_path=act.get("target_path", target_path),
+                        previous_state={act.get("property", "state"): act.get("old_value")},
+                        new_state={act.get("property", "state"): act.get("new_value")},
+                    )
+            rbx.log(
+                "repair_scene OK: {0} repairs applied (dry_run={1})".format(
+                    repaired_count, dry_run
+                )
+            )
+            return {
+                "ok": True,
+                "target_path": target_path,
+                "repaired_count": repaired_count,
+                "actions": actions,
+                "dry_run": dry_run,
+            }
+
+        error = (response or {}).get("error") or {}
+        rbx.log("repair_scene FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "repair_scene",
+        "Perform automated, reversible repairs on scene hierarchy, geometry, and naming defects.",
+        REPAIR_SCENE_SCHEMA,
+        run,
+    )
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates

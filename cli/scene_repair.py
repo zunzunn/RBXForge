@@ -33,3 +33,37 @@ class RepairAction:
         return "<RepairAction {0} on {1}: {2}>".format(
             self.rule_id, self.target_path, self.message
         )
+
+
+def repair_anchor_floating_parts(nodes, dry_run=False):
+    """Auto-anchor unanchored parts floating in mid-air (height Y > 2.0)."""
+    actions = []
+    base_part_classes = {
+        "Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart",
+        "SpawnLocation", "UnionOperation", "NegateOperation",
+    }
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name in base_part_classes:
+            anchored = bool(node.get("anchored", True))
+            if not anchored:
+                pos = node.get("position") or {}
+                y = float(pos.get("y", 0.0) if isinstance(pos, dict) else 0.0)
+                if y > 2.0:
+                    path = str(node.get("path") or node.get("name") or "Part")
+                    action = RepairAction(
+                        rule_id="anchor-floating",
+                        target_path=path,
+                        property_name="anchored",
+                        old_value=False,
+                        new_value=True,
+                        message="Anchored suspended floating part at Y={0:.2f}".format(y),
+                    )
+                    actions.append(action)
+                    if not dry_run:
+                        node["anchored"] = True
+
+    return actions

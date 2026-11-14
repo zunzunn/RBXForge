@@ -151,3 +151,30 @@ def repair_sanitize_instance_names(nodes, dry_run=False):
                 node["name"] = cleaned
 
     return actions
+
+
+def repair_prune_orphaned_instances(nodes, dry_run=False):
+    """Prune or flag orphaned instances disconnected from valid place roots."""
+    actions = []
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        parent = node.get("parent")
+        is_orphan = bool(node.get("is_orphan", False)) or str(parent).lower() in ("nil", "null", "none")
+
+        if is_orphan:
+            path = str(node.get("path") or node.get("name") or "OrphanInstance")
+            action = RepairAction(
+                rule_id="prune-orphans",
+                target_path=path,
+                property_name="parent",
+                old_value=parent,
+                new_value=None,
+                message="Pruned orphaned instance disconnected from root hierarchy",
+            )
+            actions.append(action)
+            if not dry_run:
+                node["pruned"] = True
+
+    return actions

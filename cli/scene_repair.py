@@ -161,7 +161,9 @@ def repair_prune_orphaned_instances(nodes, dry_run=False):
         if not isinstance(node, dict):
             continue
         parent = node.get("parent")
-        is_orphan = bool(node.get("is_orphan", False)) or str(parent).lower() in ("nil", "null", "none")
+        is_orphan = bool(node.get("is_orphan", False)) or (
+            "parent" in node and str(parent).strip().lower() in ("nil", "null", "none")
+        )
 
         if is_orphan:
             path = str(node.get("path") or node.get("name") or "OrphanInstance")

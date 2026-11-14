@@ -77,5 +77,28 @@ class TestNamingAndOrphanRepairs(unittest.TestCase):
         self.assertFalse(nodes[1].get("pruned"))
 
 
+class TestDryRunAndLightingOptimization(unittest.TestCase):
+    """Verify dry-run execution safety and lighting shadow optimization."""
+
+    def test_dry_run_preview_does_not_mutate(self):
+        nodes = [
+            {"className": "Part", "name": "Floating", "anchored": False, "position": {"x": 0, "y": 10, "z": 0}},
+        ]
+        res = repair.repair_scene(nodes, dry_run=True)
+        self.assertTrue(res["dry_run"])
+        self.assertEqual(res["repaired_count"], 1)
+        self.assertFalse(nodes[0]["anchored"])
+
+    def test_optimize_lighting_shadows(self):
+        lights = [
+            {"className": "PointLight", "name": "Light{0}".format(i), "shadows": True}
+            for i in range(20)
+        ]
+        actions = repair.repair_optimize_lighting_shadows(lights, max_shadow_lights=15, dry_run=False)
+        self.assertEqual(len(actions), 5)
+        disabled_count = sum(1 for l in lights if l.get("shadows") is False)
+        self.assertEqual(disabled_count, 5)
+
+
 if __name__ == "__main__":
     unittest.main()

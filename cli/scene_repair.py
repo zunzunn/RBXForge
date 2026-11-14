@@ -67,3 +67,53 @@ def repair_anchor_floating_parts(nodes, dry_run=False):
                         node["anchored"] = True
 
     return actions
+
+
+def repair_dangling_primaryparts(nodes, dry_run=False):
+    """Auto-repair Models with missing or dangling PrimaryPart references."""
+    actions = []
+    base_part_classes = {
+        "Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart",
+        "SpawnLocation", "UnionOperation", "NegateOperation",
+    }
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        class_name = str(node.get("className") or node.get("class") or "").strip()
+        if class_name == "Model":
+            children = node.get("children") or []
+            if not isinstance(children, list):
+                children = []
+            child_parts = [
+                c for c in children
+                if isinstance(c, dict) and str(c.get("className") or c.get("class") or "").strip() in base_part_classes
+            ]
+            if not child_parts:
+                continue
+
+            current_pp = node.get("primary_part") or node.get("PrimaryPart")
+            valid = False
+            if current_pp:
+                for cp in child_parts:
+                    if cp.get("name") == current_pp or cp.get("path") == current_pp:
+                        valid = True
+                        break
+
+            if not valid:
+                candidate = child_parts[0]
+                candidate_name = str(candidate.get("name") or "PrimaryPart")
+                path = str(node.get("path") or node.get("name") or "Model")
+                action = RepairAction(
+                    rule_id="fix-primarypart",
+                    target_path=path,
+                    property_name="primary_part",
+                    old_value=current_pp,
+                    new_value=candidate_name,
+                    message="Assigned PrimaryPart to child BasePart {0!r}".format(candidate_name),
+                )
+                actions.append(action)
+                if not dry_run:
+                    node["primary_part"] = candidate_name
+
+    return actions

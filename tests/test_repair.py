@@ -50,5 +50,32 @@ class TestAnchorAndPrimaryPartRepairs(unittest.TestCase):
         self.assertEqual(model["primary_part"], "Chassis")
 
 
+class TestNamingAndOrphanRepairs(unittest.TestCase):
+    """Verify name sanitization and orphan pruning repairs."""
+
+    def test_sanitize_whitespace_names(self):
+        nodes = [
+            {"className": "Part", "name": "   Door   "},
+            {"className": "Script", "name": "   "},
+            {"className": "Model", "name": "CleanModel"},
+        ]
+        actions = repair.repair_sanitize_instance_names(nodes, dry_run=False)
+        self.assertEqual(len(actions), 2)
+        self.assertEqual(nodes[0]["name"], "Door")
+        self.assertEqual(nodes[1]["name"], "Script")
+        self.assertEqual(nodes[2]["name"], "CleanModel")
+
+    def test_prune_orphaned_instances(self):
+        nodes = [
+            {"className": "Part", "name": "Orphan1", "parent": "nil"},
+            {"className": "Part", "name": "ValidPart", "parent": "Workspace"},
+        ]
+        actions = repair.repair_prune_orphaned_instances(nodes, dry_run=False)
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0].rule_id, "prune-orphans")
+        self.assertTrue(nodes[0].get("pruned"))
+        self.assertFalse(nodes[1].get("pruned"))
+
+
 if __name__ == "__main__":
     unittest.main()

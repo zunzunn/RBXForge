@@ -211,3 +211,64 @@ def repair_optimize_lighting_shadows(nodes, max_shadow_lights=15, dry_run=False)
                             node["cast_shadow"] = False
 
     return actions
+
+
+def _flatten_nodes(scene_nodes):
+    """Recursively flatten hierarchy trees into a list of node dictionaries."""
+    flat = []
+    if isinstance(scene_nodes, dict):
+        stack = [scene_nodes]
+    elif isinstance(scene_nodes, list):
+        stack = list(scene_nodes)
+    else:
+        return flat
+
+    while stack:
+        current = stack.pop(0)
+        if isinstance(current, dict):
+            flat.append(current)
+            children = current.get("children") or []
+            if isinstance(children, list):
+                for child in children:
+                    if isinstance(child, dict):
+                        stack.append(child)
+    return flat
+
+
+def repair_scene(scene_nodes, rules=None, dry_run=False):
+    """Coordinate automated scene repairs across hierarchy and instances.
+
+    Applies deterministic repair algorithms: anchoring floating parts, resolving
+    dangling PrimaryParts, sanitizing naming defects, pruning orphans, and
+    optimizing secondary shadows. Supports dry_run to preview planned repairs.
+    """
+    nodes = _flatten_nodes(scene_nodes)
+    all_actions = []
+
+    available_rules = {
+        "anchor-floating": repair_anchor_floating_parts,
+        "fix-primarypart": repair_dangling_primaryparts,
+        "sanitize-names": repair_sanitize_instance_names,
+        "prune-orphans": repair_prune_orphaned_instances,
+        "disable-shadows": repair_optimize_lighting_shadows,
+    }
+
+    active_rules = []
+    if rules:
+        for r in rules:
+            if r in available_rules:
+                active_rules.append(r)
+    else:
+        active_rules = list(available_rules.keys())
+
+    for rule_id in active_rules:
+        handler = available_rules[rule_id]
+        rule_actions = handler(nodes, dry_run=dry_run)
+        all_actions.extend(rule_actions)
+
+    return {
+        "repaired_count": len(all_actions),
+        "actions": [a.to_dict() for a in all_actions],
+        "dry_run": bool(dry_run),
+        "rules_applied": active_rules,
+    }

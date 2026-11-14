@@ -117,3 +117,37 @@ def repair_dangling_primaryparts(nodes, dry_run=False):
                     node["primary_part"] = candidate_name
 
     return actions
+
+
+def repair_sanitize_instance_names(nodes, dry_run=False):
+    """Auto-trim whitespace and sanitize malformed instance names."""
+    actions = []
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        raw_name = node.get("name")
+        if raw_name is None:
+            continue
+        name_str = str(raw_name)
+        cleaned = name_str.strip()
+
+        if not cleaned:
+            class_name = str(node.get("className") or node.get("class") or "Instance").strip()
+            cleaned = class_name
+
+        if cleaned != name_str:
+            path = str(node.get("path") or name_str)
+            action = RepairAction(
+                rule_id="sanitize-names",
+                target_path=path,
+                property_name="name",
+                old_value=name_str,
+                new_value=cleaned,
+                message="Sanitized instance name from {0!r} to {1!r}".format(name_str, cleaned),
+            )
+            actions.append(action)
+            if not dry_run:
+                node["name"] = cleaned
+
+    return actions

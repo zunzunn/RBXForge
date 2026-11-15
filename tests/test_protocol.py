@@ -2299,6 +2299,26 @@ def scenario_interactive_profile_registered():
             proc.proc.kill()
 
 
+def scenario_interactive_repair_registered():
+    """The interactive REPL must recognize the 'repair' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"repair\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute repair_scene")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes repair")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_part_registered():
     """The interactive REPL must recognize the 'create_part' command.
 
@@ -4288,6 +4308,7 @@ def main():
     scenario_interactive_history_registered()
     scenario_interactive_lint_registered()
     scenario_interactive_profile_registered()
+    scenario_interactive_repair_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

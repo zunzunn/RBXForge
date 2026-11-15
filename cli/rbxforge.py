@@ -4478,6 +4478,18 @@ def main(argv=None):
         help="depth limit for --profile-scene-once (defaults to 5)",
     )
     parser.add_argument(
+        "--repair-scene-once", action="store_true",
+        help="wait for the plugin to connect, run automated place repairs, report, then exit",
+    )
+    parser.add_argument(
+        "--repair-target", default=None,
+        help="target hierarchy path for --repair-scene-once (defaults to Workspace)",
+    )
+    parser.add_argument(
+        "--repair-dry-run", action="store_true",
+        help="preview repair actions without mutating place instances",
+    )
+    parser.add_argument(
         "--checkpoint-name", default=None,
         help="checkpoint name for --save-checkpoint-once and --restore-checkpoint-once",
     )
@@ -4715,6 +4727,15 @@ def main(argv=None):
             if args.profile_depth:
                 params["depth"] = args.profile_depth
             return 0 if rbx.profile_scene(params, timeout=args.request_timeout) else 4
+        if args.repair_scene_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = dict(REPAIR_SCENE_DEFAULT_PARAMS)
+            if args.repair_target:
+                params["target_path"] = args.repair_target
+            if args.repair_dry_run:
+                params["dry_run"] = True
+            return 0 if rbx.repair_scene(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

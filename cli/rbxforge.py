@@ -2780,6 +2780,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "history_redo",
     "lint_project",
     "profile_scene",
+    "repair_scene",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -3034,6 +3035,7 @@ def default_registry():
     registry.register(history_redo_tool())
     registry.register(lint_project_tool())
     registry.register(profile_scene_tool())
+    registry.register(repair_scene_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

@@ -3118,6 +3118,33 @@ def scenario_profile_scene_validation():
     print("OK  profile_scene schema validation")
 
 
+def scenario_repair_scene_validation():
+    """repair_scene schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("repair_scene")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"target_path": "Workspace", "dry_run": True})
+    tool.validate({})
+    tool.validate({"rules": ["anchor-floating", "fix-primarypart"]})
+
+    for bad in [
+        {"target_path": ""},
+        {"dry_run": "yes"},
+        {"rules": "not-a-list"},
+    ]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("repair_scene accepted: {0!r}".format(bad))
+
+    print("OK  repair_scene schema validation")
+
+
 def scenario_modify_instance_validation():
     """modify_instance must validate path + the property allowlist strictly:
     valid BasePart and SpawnLocation modifications pass, unknown properties,
@@ -4103,6 +4130,7 @@ def main():
     scenario_history_tools_validation()
     scenario_lint_project_validation()
     scenario_profile_scene_validation()
+    scenario_repair_scene_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

@@ -2123,6 +2123,131 @@ local function handleProfileScene(id, params)
 	})
 end
 
+local function handleRepairScene(id, params)
+	params = params or {}
+	local targetPath = params.target_path or "Workspace"
+	local dryRun = bool(params.dry_run)
+	local rules = params.rules
+
+	local segments = splitPathSegments(targetPath)
+	local root = resolveInstance(segments)
+	if not root then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = string.format("target instance %q not found", targetPath),
+		})
+	end
+
+	local activeRules = {}
+	if type(rules) == "table" and #rules > 0 then
+		for _, r in ipairs(rules) do
+			activeRules[tostring(r)] = true
+		end
+	else
+		activeRules["anchor-floating"] = true
+		activeRules["fix-primarypart"] = true
+		activeRules["sanitize-names"] = true
+		activeRules["disable-shadows"] = true
+	end
+
+	local actions = {}
+	local descendants = root:GetDescendants()
+	table.insert(descendants, 1, root)
+
+	for _, inst in ipairs(descendants) do
+		-- 1. anchor-floating
+		if activeRules["anchor-floating"] and inst:IsA("BasePart") then
+			if not inst.Anchored and inst.Position.Y > 2.0 then
+				table.insert(actions, {
+					rule_id = "anchor-floating",
+					target_path = inst:GetFullName(),
+					property = "anchored",
+					old_value = false,
+					new_value = true,
+					message = string.format("Anchored floating part at Y=%.2f", inst.Position.Y),
+				})
+				if not dryRun then
+					pcall(function() inst.Anchored = true end)
+				end
+			end
+		end
+
+		-- 2. fix-primarypart
+		if activeRules["fix-primarypart"] and inst:IsA("Model") then
+			local pp = inst.PrimaryPart
+			if not pp or pp.Parent ~= inst then
+				local candidate = inst:FindFirstChildWhichIsA("BasePart")
+				if candidate then
+					table.insert(actions, {
+						rule_id = "fix-primarypart",
+						target_path = inst:GetFullName(),
+						property = "primary_part",
+						old_value = pp and pp.Name or nil,
+						new_value = candidate.Name,
+						message = string.format("Assigned PrimaryPart to %q", candidate.Name),
+					})
+					if not dryRun then
+						pcall(function() inst.PrimaryPart = candidate end)
+					end
+				end
+			end
+		end
+
+		-- 3. sanitize-names
+		if activeRules["sanitize-names"] then
+			local oldName = inst.Name
+			local trimmed = oldName:match("^%s*(.-)%s*$")
+			if trimmed ~= oldName and #trimmed > 0 then
+				table.insert(actions, {
+					rule_id = "sanitize-names",
+					target_path = inst:GetFullName(),
+					property = "name",
+					old_value = oldName,
+					new_value = trimmed,
+					message = string.format("Sanitized instance name from %q to %q", oldName, trimmed),
+				})
+				if not dryRun then
+					pcall(function() inst.Name = trimmed end)
+				end
+			end
+		end
+
+		-- 4. disable-shadows
+		if activeRules["disable-shadows"] and inst:IsA("Light") then
+			if inst.Shadows then
+				table.insert(actions, {
+					rule_id = "disable-shadows",
+					target_path = inst:GetFullName(),
+					property = "shadows",
+					old_value = true,
+					new_value = false,
+					message = "Disabled shadow casting on secondary light",
+				})
+				if not dryRun then
+					pcall(function() inst.Shadows = false end)
+				end
+			end
+		end
+	end
+
+	if not dryRun and #actions > 0 then
+		pcall(function()
+			local chs = game:GetService("ChangeHistoryService")
+			if chs then
+				chs:SetWaypoint("RBXForge repair_scene")
+			end
+		end)
+	end
+
+	log(string.format("repair_scene OK: %d actions taken (dry_run=%s)", #actions, tostring(dryRun)))
+	return sendResponse(id, true, {
+		target_path = targetPath,
+		repaired_count = #actions,
+		actions = actions,
+		dry_run = dryRun,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2154,6 +2279,7 @@ registerTool("insert_asset", handleInsertAsset)
 registerTool("delete_instance", handleDeleteInstance)
 registerTool("lint_project", handleLintProject)
 registerTool("profile_scene", handleProfileScene)
+registerTool("repair_scene", handleRepairScene)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

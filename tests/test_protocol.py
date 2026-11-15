@@ -2060,6 +2060,58 @@ def scenario_repair_scene_failure():
             proc.proc.kill()
 
 
+def scenario_repair_scene_cli_dry_run_flags():
+    """--repair-scene-once passes --repair-target and --repair-dry-run correctly."""
+    proc = Proc(
+        "--repair-scene-once",
+        "--repair-target", "Workspace/District",
+        "--repair-dry-run",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "repair_scene", req
+        assert req["payload"]["params"]["target_path"] == "Workspace/District", req
+        assert req["payload"]["params"]["dry_run"] is True, req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace/District",
+                    "repaired_count": 1,
+                    "actions": [
+                        {
+                            "rule_id": "sanitize-names",
+                            "target_path": "Workspace.District.Part",
+                            "property": "name",
+                            "old_value": " Part ",
+                            "new_value": "Part",
+                        }
+                    ],
+                    "dry_run": True,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  --repair-scene-once with target and dry-run flags passes arguments cleanly")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4276,6 +4328,7 @@ def main():
     scenario_profile_scene_cli_depth_and_target_flags()
     scenario_repair_scene_success()
     scenario_repair_scene_failure()
+    scenario_repair_scene_cli_dry_run_flags()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

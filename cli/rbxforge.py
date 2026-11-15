@@ -3807,6 +3807,12 @@ class RBXForge:
             params = PROFILE_SCENE_DEFAULT_PARAMS
         return self.execute_tool("profile_scene", params, timeout)
 
+    def repair_scene(self, params=None, timeout=10.0):
+        """Perform automated place repairs via the registered repair_scene tool."""
+        if params is None:
+            params = REPAIR_SCENE_DEFAULT_PARAMS
+        return self.execute_tool("repair_scene", params, timeout)
+
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.
 

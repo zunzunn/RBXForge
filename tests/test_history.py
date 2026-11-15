@@ -93,6 +93,28 @@ class TestSessionHistory(unittest.TestCase):
         self.assertIsNone(history.record("create_part", ""))
         self.assertEqual(history.total_records, 0)
 
+    def test_repair_scene_history_recording(self):
+        history = SessionHistory(max_entries=10)
+        entry = history.record(
+            action="repair_scene",
+            target_path="Workspace/FloatingPart",
+            previous_state={"anchored": False},
+            new_state={"anchored": True},
+            description="Auto-repaired unanchored floating part",
+        )
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.action, "repair_scene")
+        self.assertEqual(entry.target_path, "Workspace/FloatingPart")
+        self.assertEqual(entry.previous_state, {"anchored": False})
+        self.assertEqual(entry.new_state, {"anchored": True})
+        self.assertTrue(history.can_undo())
+        self.assertEqual(history.total_records, 1)
+
+        entries = history.get_history(limit=5)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["action"], "repair_scene")
+        self.assertEqual(entries[0]["target_path"], "Workspace/FloatingPart")
+
     def test_clear(self):
         history = SessionHistory(max_entries=5)
         history.record("create_part", "Workspace/Part1")

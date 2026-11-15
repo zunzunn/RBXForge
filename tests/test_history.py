@@ -115,6 +115,29 @@ class TestSessionHistory(unittest.TestCase):
         self.assertEqual(entries[0]["action"], "repair_scene")
         self.assertEqual(entries[0]["target_path"], "Workspace/FloatingPart")
 
+    def test_repair_scene_undo_and_redo_cycle(self):
+        history = SessionHistory(max_entries=10)
+        history.record(
+            action="repair_scene",
+            target_path="Workspace/FloatingPart",
+            previous_state={"anchored": False},
+            new_state={"anchored": True},
+            description="Auto-repaired unanchored floating part",
+        )
+        self.assertTrue(history.can_undo())
+        undone = history.undo()
+        self.assertIsNotNone(undone)
+        self.assertEqual(undone.action, "repair_scene")
+        self.assertEqual(undone.previous_state, {"anchored": False})
+        self.assertTrue(history.can_redo())
+
+        redone = history.redo()
+        self.assertIsNotNone(redone)
+        self.assertEqual(redone.action, "repair_scene")
+        self.assertEqual(redone.new_state, {"anchored": True})
+        self.assertTrue(history.can_undo())
+        self.assertFalse(history.can_redo())
+
     def test_clear(self):
         history = SessionHistory(max_entries=5)
         history.record("create_part", "Workspace/Part1")

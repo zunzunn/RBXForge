@@ -1562,7 +1562,7 @@ def repair_scene_tool():
             if not dry_run and getattr(rbx, "history", None) is not None:
                 for act in actions:
                     rbx.history.record(
-                        tool="repair_scene",
+                        action="repair_scene",
                         target_path=act.get("target_path", target_path),
                         previous_state={act.get("property", "state"): act.get("old_value")},
                         new_state={act.get("property", "state"): act.get("new_value")},

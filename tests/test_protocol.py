@@ -1978,6 +1978,88 @@ def scenario_profile_scene_cli_depth_and_target_flags():
             proc.proc.kill()
 
 
+def scenario_repair_scene_success():
+    """--repair-scene-once waits for plugin, sends repair_scene request, and exits 0."""
+    proc = Proc("--repair-scene-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "repair_scene", req
+        assert req["payload"]["params"]["target_path"] == "Workspace", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace",
+                    "repaired_count": 2,
+                    "actions": [
+                        {
+                            "rule_id": "anchor-floating",
+                            "target_path": "Workspace.Part1",
+                            "property": "anchored",
+                            "new_value": True,
+                        }
+                    ],
+                    "dry_run": False,
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("repair_scene OK: 2 repairs applied"), proc._output()
+        print("OK  repair_scene request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_repair_scene_failure():
+    """--repair-scene-once reports failure response with exit 4."""
+    proc = Proc("--repair-scene-once", "--repair-target", "Workspace/Missing", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "repair_scene", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {
+                    "code": "not_found",
+                    "message": "target instance not found",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("repair_scene FAILED"), proc._output()
+        print("OK  repair_scene failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4172,6 +4254,8 @@ def main():
     scenario_profile_scene_success()
     scenario_profile_scene_failure()
     scenario_profile_scene_cli_depth_and_target_flags()
+    scenario_repair_scene_success()
+    scenario_repair_scene_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

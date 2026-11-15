@@ -4118,6 +4118,16 @@ def repl(rbx, console, prompt="RBXForge> "):
             if after:
                 params["target_path"] = after
             rbx.profile_scene(params)
+        elif command == "repair":
+            after = line.strip()[len(command):].strip()
+            params = dict(REPAIR_SCENE_DEFAULT_PARAMS)
+            if after:
+                if "--dry-run" in after or "--preview" in after:
+                    params["dry_run"] = True
+                    after = after.replace("--dry-run", "").replace("--preview", "").strip()
+                if after:
+                    params["target_path"] = after
+            rbx.repair_scene(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4281,6 +4291,9 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  profile [path]")
             print("              - run performance diagnostics and budget analysis on")
             print("                instances under path (default: Workspace)")
+            print("  repair [path] [--dry-run]")
+            print("              - run automated place repairs on hierarchy defects")
+            print("                (default: Workspace, supports --dry-run preview)")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

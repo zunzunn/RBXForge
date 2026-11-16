@@ -1,12 +1,12 @@
 # RBXForge — Tool System
 
-> **Status:** Thirty tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Thirty-one tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
-> lint_project in Phase 10A, profile_scene in Phase 10B); the rest is conceptual. The **Phase 4D bounded multi-step
+> lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
@@ -14,8 +14,9 @@
 > deterministic scene summaries, Phase 9B adds `decompose_intent` for natural-language
 > build/edit intent decomposition, Phase 9C adds `history_summary`, `history_undo`, and
 > `history_redo` for differential transaction tracking and rollback, Phase 10A adds
-> `lint_project` for static project validation, and Phase 10B adds `profile_scene` for
-> performance diagnostics and budget verification.
+> `lint_project` for static project validation, Phase 10B adds `profile_scene` for
+> performance diagnostics and budget verification, and Phase 10C adds `repair_scene`
+> for automated, reversible scene defect healing.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -619,6 +620,23 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `depth` — optional integer recursion depth (1..10, default 5).
   - `budget` — optional dictionary of resource limits (`max_instances`, `max_parts`, `max_triangles`, `max_draw_calls`, `max_unanchored_parts`, `max_lights`, `max_particle_emitters`, `max_scripts`).
 - **CLI & REPL:** REPL command `profile [path]` and one-shot `--profile-scene-once [--profile-target PATH] [--profile-depth DEPTH]`.
+
+### repair_scene (Phase 10C)
+
+- **Purpose:** Perform automated, reversible repairs on scene hierarchy, geometry, naming defects,
+  and lighting overhead.
+- **Auto-Repair Rules:**
+  - `anchor_floating_parts`: automatically anchors unanchored BaseParts floating above ground level to prevent physics simulation destabilization.
+  - `fix_dangling_primaryparts`: repairs Models referencing missing or detached PrimaryParts by assigning the first valid child BasePart.
+  - `sanitize_instance_names`: strips invalid characters and whitespace from instance names to ensure proper path resolution.
+  - `prune_orphaned_instances`: safely removes dangling instances referencing non-existent parent containers.
+  - `optimize_lighting_shadows`: disables CastShadow on secondary PointLights and SpotLights exceeding performance thresholds.
+- **Inputs:**
+  - `target_path` — optional string (default `"Workspace"`).
+  - `rules` — optional array of rule strings to run.
+  - `dry_run` — optional boolean (default `false`). When `true`, returns proposed repair actions without mutating the scene.
+- **Reversibility & History:** All mutations are recorded in `SessionHistory` and Studio `ChangeHistoryService` for differential undo/redo via `history_undo`.
+- **CLI & REPL:** REPL command `repair [path]` and one-shot `--repair-scene-once [--repair-target PATH] [--repair-dry-run]`.
 
 ## Conceptual Tool List
 

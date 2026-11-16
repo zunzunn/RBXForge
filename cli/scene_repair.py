@@ -92,7 +92,7 @@ def repair_dangling_primaryparts(nodes, dry_run=False):
             if not child_parts:
                 continue
 
-            current_pp = node.get("primary_part") or node.get("PrimaryPart")
+            current_pp = node.get("primary_part") or node.get("PrimaryPart") or node.get("primaryPart")
             valid = False
             if current_pp:
                 for cp in child_parts:
@@ -115,6 +115,10 @@ def repair_dangling_primaryparts(nodes, dry_run=False):
                 actions.append(action)
                 if not dry_run:
                     node["primary_part"] = candidate_name
+                    if "PrimaryPart" in node:
+                        node["PrimaryPart"] = candidate_name
+                    if "primaryPart" in node:
+                        node["primaryPart"] = candidate_name
 
     return actions
 

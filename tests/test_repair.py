@@ -99,6 +99,46 @@ class TestDryRunAndLightingOptimization(unittest.TestCase):
         disabled_count = sum(1 for l in lights if l.get("shadows") is False)
         self.assertEqual(disabled_count, 5)
 
+    def test_repair_scene_full_healing_cycle(self):
+        scene = [
+            {
+                "className": "Part",
+                "name": "FloatingBox",
+                "path": "Workspace/FloatingBox",
+                "anchored": False,
+                "position": {"y": 25},
+            },
+            {
+                "className": "Model",
+                "name": "DanglingModel",
+                "path": "Workspace/DanglingModel",
+                "primaryPart": "Workspace/MissingPart",
+                "children": [
+                    {"className": "Part", "name": "BaseChild", "path": "Workspace/DanglingModel/BaseChild"}
+                ],
+            },
+            {
+                "className": "Part",
+                "name": "  Weird#Name  ",
+                "path": "Workspace/Weird#Name",
+                "anchored": True,
+            },
+        ]
+        # 1. Dry run preview
+        preview_report = repair.repair_scene(scene, dry_run=True)
+        self.assertTrue(preview_report["dry_run"])
+        self.assertGreater(preview_report["repaired_count"], 0)
+        self.assertFalse(scene[0]["anchored"])
+        self.assertEqual(scene[2]["name"], "  Weird#Name  ")
+
+        # 2. Live execution
+        exec_report = repair.repair_scene(scene, dry_run=False)
+        self.assertFalse(exec_report["dry_run"])
+        self.assertGreater(exec_report["repaired_count"], 0)
+        self.assertTrue(scene[0]["anchored"])
+        self.assertEqual(scene[1]["primaryPart"], "BaseChild")
+        self.assertEqual(scene[2]["name"], "Weird#Name")
+
 
 if __name__ == "__main__":
     unittest.main()

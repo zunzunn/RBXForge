@@ -205,7 +205,8 @@ def parse_agent_reply(text):
 #: verification step before the loop ends; Phase 7C: insert_asset does the
 #: same so the model can verify the placed asset; Phase 9C: history_undo and history_redo
 #: execute single-step differential rollbacks; Phase 10A: lint_project is a read-only
-#: query tool; Phase 10B: profile_scene is a read-only diagnostics query tool).
+#: query tool; Phase 10B: profile_scene is a read-only diagnostics query tool;
+#: Phase 10C: repair_scene applies automated scene repairs).
 ACTION_TOOLS = frozenset(
     {
         "create_part",
@@ -222,6 +223,7 @@ ACTION_TOOLS = frozenset(
         "history_redo",
         "insert_asset",
         "delete_instance",
+        "repair_scene",
     }
 )
 
@@ -544,6 +546,8 @@ def build_system_prompt(registry):
         "Use it to check for unanchored floating parts, broken references, and Luau script anti-patterns.\n"
         "- profile_scene performs scene performance diagnostics and budget analysis (Phase 10B). "
         "Use it to evaluate draw calls, triangle counts, physics load, and performance bottlenecks.\n"
+        "- repair_scene performs automated, reversible repairs on scene hierarchy, geometry, and naming defects (Phase 10C). "
+        "Use dry_run=true to preview proposed fixes before applying them.\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

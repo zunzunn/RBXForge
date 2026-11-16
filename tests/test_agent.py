@@ -264,6 +264,7 @@ def scenario_tool_definitions_sent_to_ai():
     assert "create_part" in names
     assert "lint_project" in names
     assert "profile_scene" in names
+    assert "repair_scene" in names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"

@@ -419,6 +419,33 @@ def scenario_profile_scene_custom_budget_intent():
     print("OK  profile scene with custom budget constraints decomposes cleanly")
 
 
+def scenario_repair_scene_intent():
+    """Repair requests decompose into repair_scene actions."""
+    output = intent.decompose_intent("repair scene defects in Workspace/Map", {})
+    res = output["result"]
+    assert res["action"] == "mutate", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "repair_scene", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/Map", actions
+    assert actions[0]["arguments"]["dry_run"] is False, actions
+    assert res["unsupported_capabilities"] == []
+    print("OK  repair scene intent decomposes into repair_scene step")
+
+
+def scenario_repair_scene_preview_intent():
+    """Repair preview / dry-run requests set dry_run=True."""
+    output = intent.decompose_intent("preview autofix repairs under Workspace.Arena", {})
+    res = output["result"]
+    assert res["action"] == "mutate", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "repair_scene", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace.Arena", actions
+    assert actions[0]["arguments"]["dry_run"] is True, actions
+    print("OK  repair scene dry-run preview intent decomposes cleanly")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -437,6 +464,8 @@ def main():
     scenario_lint_project_intent()
     scenario_profile_scene_intent()
     scenario_profile_scene_custom_budget_intent()
+    scenario_repair_scene_intent()
+    scenario_repair_scene_preview_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

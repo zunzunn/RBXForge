@@ -1624,6 +1624,19 @@ class Agent:
                     error=failure,
                 )
             if call.name in ACTION_TOOLS:
+                # Phase 10C: dry_run repair_scene is an inspection/preview query step
+                if call.name == "repair_scene" and call.arguments.get("dry_run", False):
+                    messages.append(providers.message("assistant", last_text))
+                    messages.append(
+                        providers.message(
+                            "user",
+                            tool_result_message(
+                                issued, call, output, response_payload
+                            ),
+                        )
+                    )
+                    continue
+
                 # Phase 8A: in build mode action tools are intermediate steps.
                 # Record the created instance path and continue so the model
                 # can execute the rest of the plan; final verification runs when

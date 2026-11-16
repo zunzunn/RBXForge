@@ -1238,6 +1238,50 @@ def scenario_agent_analyze_then_profile_scene():
     print("OK  agent chains analyze_scene with profile_scene in a multi-step query flow")
 
 
+def scenario_agent_repair_scene_dry_run_preview():
+    """Phase 10C: agent executes repair_scene dry_run preview and reports findings without terminating early."""
+    mod = load_agent_module()
+    preview_call = json.dumps({
+        "tool": "repair_scene",
+        "arguments": {"target_path": "Workspace", "dry_run": True},
+    })
+    final_msg = json.dumps({"message": "Dry-run repair preview: 2 repair actions would be performed."})
+    provider = SequenceProvider([preview_call, final_msg])
+    rbx = MultiFakeRBX({
+        "repair_scene": {
+            "ok": True,
+            "result": {
+                "target_path": "Workspace",
+                "dry_run": True,
+                "repaired_count": 2,
+                "actions": [
+                    {
+                        "action": "anchor_floating_parts",
+                        "target_path": "Workspace.Part1",
+                        "property": "anchored",
+                        "old_value": False,
+                        "new_value": True,
+                    },
+                    {
+                        "action": "sanitize_instance_names",
+                        "target_path": "Workspace.Bad#Name",
+                        "property": "name",
+                        "old_value": "Bad#Name",
+                        "new_value": "BadName",
+                    },
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("preview repair fixes for Workspace")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "Dry-run" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["repair_scene"], result.steps
+    print("OK  agent executes repair_scene dry-run preview and reports proposed actions")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3681,6 +3725,7 @@ def main():
     scenario_agent_profile_scene_reports_metrics()
     scenario_agent_clean_profile_verification()
     scenario_agent_analyze_then_profile_scene()
+    scenario_agent_repair_scene_dry_run_preview()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

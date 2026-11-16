@@ -1301,6 +1301,42 @@ def scenario_agent_history_undo_action():
     print("OK  history_undo is an action tool: executed once, loop stops, ok reported")
 
 
+def scenario_repair_scene_action_tool():
+    """Phase 10C: repair_scene with dry_run=False is an action tool: executing it ends the loop."""
+    mod = load_agent_module()
+    repair_call = json.dumps({
+        "tool": "repair_scene",
+        "arguments": {"target_path": "Workspace", "dry_run": False},
+    })
+    provider = SequenceProvider([repair_call])
+    rbx = MultiFakeRBX({
+        "repair_scene": {
+            "ok": True,
+            "result": {
+                "target_path": "Workspace",
+                "dry_run": False,
+                "repaired_count": 3,
+                "actions": [
+                    {
+                        "action": "anchor_floating_parts",
+                        "target_path": "Workspace.Part1",
+                        "property": "anchored",
+                        "old_value": False,
+                        "new_value": True,
+                    },
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("repair defects in Workspace")
+    assert result.ok is True, result
+    assert result.tool.name == "repair_scene", result
+    assert len(provider.chat_calls) == 1, len(provider.chat_calls)
+    assert [step["tool"] for step in result.steps] == ["repair_scene"], result.steps
+    print("OK  repair_scene is an action tool: executed once, loop stops, ok reported")
+
+
 def scenario_multistep_inspect_then_create_part():
     """The model must be able to inspect an object and then execute create_part
     using the gathered context; the loop permits one optional inspect_instance
@@ -3736,6 +3772,7 @@ def main():
     scenario_create_remote_action_tool()
     scenario_checkpoint_action_tools()
     scenario_agent_history_undo_action()
+    scenario_repair_scene_action_tool()
     scenario_insert_asset_action_tool()
     scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()

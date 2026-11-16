@@ -365,7 +365,7 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
 - Indexing / selective pre-loading of persistent project context remains a long-term, phased
   capability (Phase 4 in [ROADMAP.md](./ROADMAP.md)).
 
-## Scene Analysis & Performance Diagnostics (Phases 9 & 10)
+## Scene Analysis, Diagnostics & Healing Workflows (Phases 9 & 10)
 
 - The Agent loop incorporates static code and hierarchy validation (`lint_project`, Phase 10A)
   and performance diagnostics (`profile_scene`, Phase 10B) as read-only query tools.
@@ -374,6 +374,11 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
   recommendations, enabling it to verify scene health before or after mutations.
 - The `decompose_intent` engine (Phase 9B) detects performance profiling queries and maps them
   into bounded `profile_scene` tool calls with target hierarchy paths and optional budget constraints.
+- **Automated Scene Healing (`repair_scene`, Phase 10C):**
+  - The Agent loop incorporates reversible auto-repair operations targeting defects identified during linting or profiling.
+  - In dry-run mode (`dry_run=true`), `repair_scene` operates as an inspection query tool, allowing the agent to preview proposed remediations (anchoring, primary parts, naming sanitization, light optimization) without mutating the scene.
+  - In execution mode (`dry_run=false`), `repair_scene` acts as an action tool, committing verified mutations in Studio while recording differential undo entries in `SessionHistory` and Studio `ChangeHistoryService`.
+  - Multi-step diagnosis and healing: the agent can chain `lint_project` -> `repair_scene(dry_run=true)` -> `repair_scene(dry_run=false)` -> `profile_scene` for end-to-end autonomous scene healing.
 
 ## Failure Handling (Implemented at the provider + agent layers)
 

@@ -1282,6 +1282,59 @@ def scenario_agent_repair_scene_dry_run_preview():
     print("OK  agent executes repair_scene dry-run preview and reports proposed actions")
 
 
+def scenario_agent_lint_then_repair_scene():
+    """Phase 10C: multi-step flow chaining lint_project diagnostics with repair_scene healing."""
+    mod = load_agent_module()
+    step1_call = json.dumps({
+        "tool": "lint_project",
+        "arguments": {"target_path": "Workspace"},
+    })
+    step2_call = json.dumps({
+        "tool": "repair_scene",
+        "arguments": {"target_path": "Workspace", "dry_run": False},
+    })
+    provider = SequenceProvider([step1_call, step2_call])
+    rbx = MultiFakeRBX({
+        "lint_project": {
+            "ok": True,
+            "result": {
+                "issues": [
+                    {
+                        "rule": "unanchored_floating_parts",
+                        "severity": "warning",
+                        "path": "Workspace.FloatingPart",
+                        "message": "Part is floating and unanchored",
+                    }
+                ],
+                "clean": False,
+            },
+        },
+        "repair_scene": {
+            "ok": True,
+            "result": {
+                "target_path": "Workspace",
+                "dry_run": False,
+                "repaired_count": 1,
+                "actions": [
+                    {
+                        "action": "anchor_floating_parts",
+                        "target_path": "Workspace.FloatingPart",
+                        "property": "anchored",
+                        "old_value": False,
+                        "new_value": True,
+                    }
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("lint the workspace and automatically repair detected defects")
+    assert result.ok is True, result
+    assert result.tool.name == "repair_scene", result
+    assert [step["tool"] for step in result.steps] == ["lint_project", "repair_scene"], result.steps
+    print("OK  agent chains lint_project diagnostics with repair_scene healing in a multi-step flow")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3762,6 +3815,7 @@ def main():
     scenario_agent_clean_profile_verification()
     scenario_agent_analyze_then_profile_scene()
     scenario_agent_repair_scene_dry_run_preview()
+    scenario_agent_lint_then_repair_scene()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

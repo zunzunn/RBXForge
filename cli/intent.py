@@ -1054,6 +1054,36 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "repair":
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        dry_run = "preview" in request.lower() or "dry" in request.lower()
+        args = {"target_path": target_path, "dry_run": dry_run}
+        actions = [
+            {
+                "tool": "repair_scene",
+                "arguments": args,
+                "reason": "Perform automated reversible repairs on scene defects",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "mutate",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["scene repairs applied"],
+                "unsupported_capabilities": [],
+                "note": "Ready to repair scene using repair_scene step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

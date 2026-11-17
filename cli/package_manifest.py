@@ -112,3 +112,99 @@ class PackageManifest:
         if "integrity_hash" in data:
             manifest.integrity_hash = str(data["integrity_hash"])
         return manifest
+
+
+TRANSIENT_PROPERTIES = frozenset({"path", "parent", "parent_path", "debug", "temp", "selected", "id"})
+SCRIPT_CLASSES = frozenset({"Script", "LocalScript", "ModuleScript"})
+
+
+def normalize_value(val: Any) -> Any:
+    """Normalize primitives, vectors, and lists deterministically."""
+    if isinstance(val, float):
+        return round(val, 4)
+    if isinstance(val, dict):
+        return {str(k): normalize_value(v) for k, v in sorted(val.items())}
+    if isinstance(val, (list, tuple)):
+        return [normalize_value(item) for item in val]
+    return val
+
+
+def normalize_properties(raw_props: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Filter out transient fields and normalize property types deterministically."""
+    if not isinstance(raw_props, dict):
+        return {}
+    normalized: Dict[str, Any] = {}
+    for k, v in raw_props.items():
+        key_str = str(k)
+        if key_str.lower() in TRANSIENT_PROPERTIES:
+            continue
+        normalized[key_str] = normalize_value(v)
+    return dict(sorted(normalized.items()))
+
+
+def serialize_node(node: Dict[str, Any]) -> PackageInstance:
+    """Recursively convert an instance node into a PackageInstance."""
+    name = str(node.get("name") or "Instance")
+    class_name = str(node.get("className") or node.get("class") or "Part")
+
+    # Source extraction
+    source = node.get("source")
+    if source is not None:
+        source = str(source)
+    elif class_name in SCRIPT_CLASSES and "source" in (node.get("properties") or {}):
+        source = str(node["properties"]["source"])
+
+    # Properties
+    raw_props = dict(node.get("properties") or {})
+    for prop_name in ("position", "size", "color", "anchored", "can_collide", "material", "transparency"):
+        if prop_name in node and prop_name not in raw_props:
+            raw_props[prop_name] = node[prop_name]
+
+    props = normalize_properties(raw_props)
+
+    # Children
+    children_raw = node.get("children") or []
+    children: List[PackageInstance] = []
+    if isinstance(children_raw, list):
+        for child in children_raw:
+            if isinstance(child, dict):
+                children.append(serialize_node(child))
+
+    return PackageInstance(
+        name=name,
+        class_name=class_name,
+        properties=props,
+        children=children,
+        source=source,
+    )
+
+
+def serialize_tree(
+    nodes: Any,
+    name: str = "Package",
+    description: str = "",
+    author: str = "RBXForge",
+    metadata: Optional[Dict[str, Any]] = None,
+) -> PackageManifest:
+    """Serialize hierarchy tree or list of roots into a canonical PackageManifest."""
+    if isinstance(nodes, dict):
+        # Could be {"tree": [...]} or a single root node
+        if "tree" in nodes and isinstance(nodes["tree"], list):
+            node_list = nodes["tree"]
+        else:
+            node_list = [nodes]
+    elif isinstance(nodes, list):
+        node_list = nodes
+    else:
+        node_list = []
+
+    roots = [serialize_node(n) for n in node_list if isinstance(n, dict)]
+    return PackageManifest(
+        name=name,
+        description=description,
+        author=author,
+        created_at=time.time(),
+        root_instances=roots,
+        metadata=metadata,
+    )
+

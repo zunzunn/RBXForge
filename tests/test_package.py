@@ -247,6 +247,58 @@ class TestExportPackageTool(unittest.TestCase):
         self.assertIsNotNone(res["integrity_hash"])
 
 
+class TestImportPackageTool(unittest.TestCase):
+    def test_import_package_registry_and_execution(self):
+        from cli.rbxforge import default_registry
+
+        registry = default_registry()
+        tool = registry.get("import_package")
+        self.assertIsNotNone(tool)
+
+        class MockRBX:
+            def __init__(self):
+                self.requests = []
+
+            def send_request(self, name, payload, timeout=10.0):
+                self.requests.append((name, payload))
+                return {
+                    "ok": True,
+                    "result": {"deployed_count": 1},
+                }
+
+            def log(self, msg):
+                pass
+
+        mock_rbx = MockRBX()
+        valid_manifest = {
+            "name": "TestPack",
+            "version": "1.0.0",
+            "roots": [{"name": "Crate", "className": "Part", "properties": {"anchored": True}}],
+        }
+        res = tool.run(mock_rbx, {"manifest": valid_manifest, "target_container_path": "Workspace/Props"})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["deployed_count"], 1)
+        self.assertEqual(len(mock_rbx.requests), 1)
+        self.assertEqual(mock_rbx.requests[0][0], "import_package")
+        self.assertEqual(mock_rbx.requests[0][1]["target_container_path"], "Workspace/Props")
+
+    def test_import_package_invalid_manifest_rejection(self):
+        from cli.rbxforge import default_registry
+
+        tool = default_registry().get("import_package")
+
+        class MockRBX:
+            def send_request(self, name, payload, timeout=10.0):
+                return {"ok": True}
+
+            def log(self, msg):
+                pass
+
+        res = tool.run(MockRBX(), {"manifest": {"name": ""}})
+        self.assertFalse(res)
+
+
+
 
 
 

@@ -2410,7 +2410,7 @@ def scenario_tool_registry_metadata():
         "analyze_scene", "asset_search", "build", "create_folder", "create_model",
         "create_part", "create_remote", "create_script", "create_ui", "decompose_intent",
         "delete_instance", "edit_build", "export_package", "find_instances", "history_redo",
-        "history_summary", "history_undo", "insert_asset",
+        "history_summary", "history_undo", "import_package", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "lint_project", "modify_instance",
         "modify_script",
         "plan_build", "plan_scene", "profile_scene", "recent_build_context", "recommend_assets",

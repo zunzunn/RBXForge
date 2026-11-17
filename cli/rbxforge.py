@@ -1667,6 +1667,105 @@ def export_package_tool():
     )
 
 
+IMPORT_PACKAGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "manifest": {"type": "object"},
+        "package_file": {"type": "string"},
+        "target_container_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "conflict_strategy": {
+            "type": "string",
+            "enum": ["rename", "overwrite", "skip"],
+            "default": "rename",
+        },
+    },
+}
+
+
+def import_package_tool():
+    """Build the import_package tool (Phase 11A).
+
+    Deserializes and validates a PackageManifest, calculates collision resolutions,
+    and deploys instance hierarchies into Studio.
+    """
+    import cli.package_manifest as pkg
+
+    def run(rbx, params, timeout):
+        manifest_data = (params or {}).get("manifest")
+        package_file = (params or {}).get("package_file")
+        target_container_path = (params or {}).get("target_container_path", "Workspace")
+        conflict_strategy = (params or {}).get("conflict_strategy", "rename")
+
+        if not manifest_data and package_file:
+            try:
+                with open(package_file, "r", encoding="utf-8") as f:
+                    manifest_data = json.load(f)
+            except Exception as exc:
+                rbx.log("import_package failed to read package_file: {0}".format(exc))
+                return False
+
+        if not manifest_data:
+            rbx.log("import_package failed: neither manifest nor valid package_file provided")
+            return False
+
+        # Validate
+        val = pkg.validate_manifest(manifest_data)
+        if not val.get("valid"):
+            rbx.log("import_package validation failed: {0}".format("; ".join(val.get("errors", []))))
+            return False
+
+        manifest = pkg.PackageManifest.from_dict(manifest_data)
+        plan = pkg.resolve_import_plan(
+            manifest,
+            target_container_path=target_container_path,
+            conflict_strategy=conflict_strategy,
+        )
+
+        response = rbx.send_request("import_package", {
+            "target_container_path": target_container_path,
+            "conflict_strategy": conflict_strategy,
+            "plan": plan,
+        }, timeout=timeout)
+
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            deployed_count = result.get("deployed_count", plan.get("created_count", 0))
+            if getattr(rbx, "history", None) is not None:
+                for act in plan.get("actions", []):
+                    if act.get("action") != "skip":
+                        rbx.history.record(
+                            action="import_package",
+                            target_path=act.get("target_path", target_container_path),
+                            new_state=act.get("instance"),
+                            description="Imported package instance {0}".format(act.get("target_name")),
+                        )
+            rbx.log(
+                "import_package OK: {0} instances deployed into {1} (strategy={2})".format(
+                    deployed_count, target_container_path, conflict_strategy
+                )
+            )
+            return {
+                "ok": True,
+                "target_container_path": target_container_path,
+                "deployed_count": deployed_count,
+                "plan": plan,
+            }
+
+        error = (response or {}).get("error") or {}
+        rbx.log("import_package FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "import_package",
+        "Import and instantiate a PackageManifest into Studio with schema and conflict resolution.",
+        IMPORT_PACKAGE_SCHEMA,
+        run,
+    )
+
+
+
 
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
@@ -2856,6 +2955,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "profile_scene",
     "repair_scene",
     "export_package",
+    "import_package",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -3112,6 +3212,7 @@ def default_registry():
     registry.register(profile_scene_tool())
     registry.register(repair_scene_tool())
     registry.register(export_package_tool())
+    registry.register(import_package_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())
@@ -3894,6 +3995,10 @@ class RBXForge:
         if params is None:
             params = {"target_path": "Workspace", "name": "Package"}
         return self.execute_tool("export_package", params, timeout)
+
+    def import_package(self, params=None, timeout=10.0):
+        """Import place package manifest via the registered import_package tool."""
+        return self.execute_tool("import_package", params or {}, timeout)
 
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.

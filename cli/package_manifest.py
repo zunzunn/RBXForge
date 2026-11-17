@@ -199,7 +199,7 @@ def serialize_tree(
         node_list = []
 
     roots = [serialize_node(n) for n in node_list if isinstance(n, dict)]
-    return PackageManifest(
+    manifest = PackageManifest(
         name=name,
         description=description,
         author=author,
@@ -207,4 +207,36 @@ def serialize_tree(
         root_instances=roots,
         metadata=metadata,
     )
+    compute_integrity_hash(manifest)
+    return manifest
+
+
+def compute_payload_canonical_bytes(data: Dict[str, Any]) -> bytes:
+    """Serialize canonical representation without variable metadata for deterministic hashing."""
+    payload = {
+        "name": data.get("name"),
+        "version": data.get("version"),
+        "roots": data.get("roots", []),
+        "metadata": data.get("metadata", {}),
+    }
+    canonical_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return canonical_json.encode("utf-8")
+
+
+def compute_integrity_hash(manifest: PackageManifest) -> str:
+    """Compute deterministic SHA-256 hash for package payload and update manifest."""
+    manifest_dict = manifest.to_dict()
+    digest = hashlib.sha256(compute_payload_canonical_bytes(manifest_dict)).hexdigest()
+    manifest.integrity_hash = digest
+    return digest
+
+
+def verify_integrity_hash(manifest: PackageManifest) -> bool:
+    """Check if manifest integrity_hash matches computed payload hash."""
+    if not manifest.integrity_hash:
+        return False
+    manifest_dict = manifest.to_dict()
+    digest = hashlib.sha256(compute_payload_canonical_bytes(manifest_dict)).hexdigest()
+    return digest == manifest.integrity_hash
+
 

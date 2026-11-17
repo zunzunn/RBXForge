@@ -122,6 +122,42 @@ class TestPackageIntegrityHashing(unittest.TestCase):
         self.assertEqual(manifest_a.integrity_hash, manifest_b.integrity_hash)
 
 
+class TestPackageValidation(unittest.TestCase):
+    def test_valid_manifest_passes(self):
+        nodes = [{"name": "SpawnLocation", "className": "SpawnLocation", "properties": {"neutral": True}}]
+        manifest = serialize_tree(nodes, name="SpawnPack")
+        res = validate_manifest(manifest)
+        self.assertTrue(res["valid"])
+        self.assertEqual(len(res["errors"]), 0)
+
+    def test_missing_required_fields_rejected(self):
+        # Empty dict
+        res = validate_manifest({})
+        self.assertFalse(res["valid"])
+        self.assertTrue(any("name" in e for e in res["errors"]))
+        self.assertTrue(any("version" in e for e in res["errors"]))
+
+    def test_incompatible_major_version_rejected(self):
+        manifest_data = {
+            "name": "FuturePack",
+            "version": "9.0.0",
+            "roots": [{"name": "P1", "className": "Part"}],
+        }
+        res = validate_manifest(manifest_data)
+        self.assertFalse(res["valid"])
+        self.assertTrue(any("major version" in e for e in res["errors"]))
+
+    def test_tampered_hash_fails_validation(self):
+        nodes = [{"name": "P1", "className": "Part"}]
+        manifest = serialize_tree(nodes, name="TamperTest")
+        d = manifest.to_dict()
+        d["integrity_hash"] = "0" * 64
+        res = validate_manifest(d)
+        self.assertFalse(res["valid"])
+        self.assertTrue(any("Integrity hash mismatch" in e for e in res["errors"]))
+
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -218,6 +218,36 @@ class TestPackageConflictResolution(unittest.TestCase):
             )
 
 
+class TestExportPackageTool(unittest.TestCase):
+    def test_export_package_registry_and_execution(self):
+        from cli.rbxforge import default_registry, Tool
+
+        registry = default_registry()
+        tool = registry.get("export_package")
+        self.assertIsNotNone(tool)
+        self.assertIn("target_path", tool.input_schema["properties"])
+
+        class MockRBX:
+            def send_request(self, name, payload, timeout=10.0):
+                return {
+                    "ok": True,
+                    "result": {
+                        "tree": [
+                            {"name": "Baseplate", "className": "Part", "properties": {"anchored": True}}
+                        ]
+                    },
+                }
+
+            def log(self, msg):
+                pass
+
+        res = tool.run(MockRBX(), {"target_path": "Workspace", "name": "BaseplatePack"})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["roots_count"], 1)
+        self.assertIsNotNone(res["integrity_hash"])
+
+
+
 
 
 

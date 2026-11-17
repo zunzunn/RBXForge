@@ -1594,6 +1594,80 @@ def repair_scene_tool():
     )
 
 
+EXPORT_PACKAGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "name": {"type": "string", "min_length": 1, "default": "Package"},
+        "description": {"type": "string", "default": ""},
+        "author": {"type": "string", "default": "RBXForge"},
+        "output_file": {"type": "string"},
+    },
+}
+
+
+def export_package_tool():
+    """Build the export_package tool (Phase 11A).
+
+    Serializes an instance subtree into a portable canonical JSON PackageManifest
+    with SHA-256 integrity verification.
+    """
+    import cli.package_manifest as pkg
+
+    def run(rbx, params, timeout):
+        target_path = (params or {}).get("target_path", "Workspace")
+        pkg_name = (params or {}).get("name", "Package")
+        description = (params or {}).get("description", "")
+        author = (params or {}).get("author", "RBXForge")
+        output_file = (params or {}).get("output_file")
+
+        response = rbx.send_request("export_package", {"target_path": target_path}, timeout=timeout)
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            tree_nodes = result.get("tree") or result.get("instances") or []
+            manifest = pkg.serialize_tree(
+                tree_nodes,
+                name=pkg_name,
+                description=description,
+                author=author,
+            )
+            manifest_dict = manifest.to_dict()
+            if output_file:
+                try:
+                    with open(output_file, "w", encoding="utf-8") as f:
+                        json.dump(manifest_dict, f, indent=2)
+                except Exception as exc:
+                    rbx.log("export_package warning: failed to write output_file: {0}".format(exc))
+
+            rbx.log(
+                "export_package OK: {0} roots, hash {1}".format(
+                    len(manifest.root_instances), str(manifest.integrity_hash)[:8]
+                )
+            )
+            return {
+                "ok": True,
+                "target_path": target_path,
+                "name": pkg_name,
+                "integrity_hash": manifest.integrity_hash,
+                "roots_count": len(manifest.root_instances),
+                "manifest": manifest_dict,
+            }
+
+        error = (response or {}).get("error") or {}
+        rbx.log("export_package FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "export_package",
+        "Export an instance subtree into a portable JSON PackageManifest with SHA-256 verification.",
+        EXPORT_PACKAGE_SCHEMA,
+        run,
+    )
+
+
+
 # Single source of truth for the modify_instance team_color enum (Phase 6B).
 # These are valid Roblox BrickColor names, kept aligned with the 7 create_part
 # colors so a model can reason about the palette in one place. The CLI validates
@@ -2781,6 +2855,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "lint_project",
     "profile_scene",
     "repair_scene",
+    "export_package",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -3036,6 +3111,7 @@ def default_registry():
     registry.register(lint_project_tool())
     registry.register(profile_scene_tool())
     registry.register(repair_scene_tool())
+    registry.register(export_package_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())
@@ -3812,6 +3888,12 @@ class RBXForge:
         if params is None:
             params = REPAIR_SCENE_DEFAULT_PARAMS
         return self.execute_tool("repair_scene", params, timeout)
+
+    def export_package(self, params=None, timeout=10.0):
+        """Export place package manifest via the registered export_package tool."""
+        if params is None:
+            params = {"target_path": "Workspace", "name": "Package"}
+        return self.execute_tool("export_package", params, timeout)
 
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.

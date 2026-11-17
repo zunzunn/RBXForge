@@ -2409,7 +2409,7 @@ def scenario_tool_registry_metadata():
     assert [t.name for t in tools] == [
         "analyze_scene", "asset_search", "build", "create_folder", "create_model",
         "create_part", "create_remote", "create_script", "create_ui", "decompose_intent",
-        "delete_instance", "edit_build", "find_instances", "history_redo",
+        "delete_instance", "edit_build", "export_package", "find_instances", "history_redo",
         "history_summary", "history_undo", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "lint_project", "modify_instance",
         "modify_script",

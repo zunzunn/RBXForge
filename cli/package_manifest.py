@@ -306,4 +306,75 @@ def validate_manifest(manifest_data: Any) -> Dict[str, Any]:
     }
 
 
+VALID_CONFLICT_STRATEGIES = frozenset({"rename", "overwrite", "skip"})
+
+
+def resolve_import_plan(
+    manifest: PackageManifest,
+    target_container_path: str,
+    existing_names: Optional[List[str]] = None,
+    conflict_strategy: str = "rename",
+) -> Dict[str, Any]:
+    """Calculate the planned imports, target paths, and resolved names given conflict strategy."""
+    strategy = conflict_strategy.lower().strip() if conflict_strategy else "rename"
+    if strategy not in VALID_CONFLICT_STRATEGIES:
+        raise ValueError(
+            "Invalid conflict strategy '{0}'. Expected one of: {1}.".format(
+                conflict_strategy, sorted(VALID_CONFLICT_STRATEGIES)
+            )
+        )
+
+    occupied = set(existing_names or [])
+    planned_actions = []
+
+    for root in manifest.root_instances:
+        base_name = root.name
+        action = "create"
+        final_name = base_name
+
+        if base_name in occupied:
+            if strategy == "skip":
+                planned_actions.append({
+                    "action": "skip",
+                    "original_name": base_name,
+                    "target_name": base_name,
+                    "target_path": "{0}/{1}".format(target_container_path.rstrip("/"), base_name),
+                    "className": root.class_name,
+                })
+                continue
+            elif strategy == "overwrite":
+                action = "overwrite"
+                final_name = base_name
+            elif strategy == "rename":
+                counter = 1
+                candidate = "{0}_{1}".format(base_name, counter)
+                while candidate in occupied:
+                    counter += 1
+                    candidate = "{0}_{1}".format(base_name, counter)
+                final_name = candidate
+                action = "rename"
+
+        occupied.add(final_name)
+        target_path = "{0}/{1}".format(target_container_path.rstrip("/"), final_name)
+        planned_actions.append({
+            "action": action,
+            "original_name": base_name,
+            "target_name": final_name,
+            "target_path": target_path,
+            "className": root.class_name,
+            "instance": root.to_dict(),
+        })
+
+    return {
+        "target_container_path": target_container_path,
+        "conflict_strategy": strategy,
+        "total_roots": len(manifest.root_instances),
+        "actions": planned_actions,
+        "created_count": sum(1 for a in planned_actions if a["action"] in ("create", "rename")),
+        "overwritten_count": sum(1 for a in planned_actions if a["action"] == "overwrite"),
+        "skipped_count": sum(1 for a in planned_actions if a["action"] == "skip"),
+    }
+
+
+
 

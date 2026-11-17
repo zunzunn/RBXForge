@@ -97,5 +97,31 @@ class TestPackageSerialization(unittest.TestCase):
         self.assertEqual(root.source, "local TweenService = game:GetService('TweenService')")
 
 
+class TestPackageIntegrityHashing(unittest.TestCase):
+    def test_hash_generation_and_verification(self):
+        nodes = [{"name": "P1", "className": "Part", "properties": {"anchored": True}}]
+        manifest = serialize_tree(nodes, name="SecurePackage")
+        self.assertIsNotNone(manifest.integrity_hash)
+        self.assertEqual(len(manifest.integrity_hash), 64)
+        self.assertTrue(verify_integrity_hash(manifest))
+
+    def test_tampered_payload_hash_rejection(self):
+        nodes = [{"name": "P1", "className": "Part", "properties": {"anchored": True}}]
+        manifest = serialize_tree(nodes, name="SecurePackage")
+        self.assertTrue(verify_integrity_hash(manifest))
+
+        # Tamper with an instance property
+        manifest.root_instances[0].properties["anchored"] = False
+        self.assertFalse(verify_integrity_hash(manifest))
+
+    def test_deterministic_hashing(self):
+        node_a = {"name": "TestPart", "className": "Part", "properties": {"b": 2, "a": 1}}
+        node_b = {"name": "TestPart", "className": "Part", "properties": {"a": 1, "b": 2}}
+        manifest_a = serialize_tree([node_a], name="DeterministicTest")
+        manifest_b = serialize_tree([node_b], name="DeterministicTest")
+        self.assertEqual(manifest_a.integrity_hash, manifest_b.integrity_hash)
+
+
+
 if __name__ == "__main__":
     unittest.main()

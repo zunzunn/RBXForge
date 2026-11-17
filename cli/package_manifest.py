@@ -240,3 +240,70 @@ def verify_integrity_hash(manifest: PackageManifest) -> bool:
     return digest == manifest.integrity_hash
 
 
+def validate_manifest(manifest_data: Any) -> Dict[str, Any]:
+    """Validate manifest schema conformance, version compatibility, and integrity."""
+    errors: List[str] = []
+    warnings: List[str] = []
+
+    if isinstance(manifest_data, PackageManifest):
+        data = manifest_data.to_dict()
+    elif isinstance(manifest_data, dict):
+        data = manifest_data
+    else:
+        return {"valid": False, "errors": ["Manifest payload must be a JSON object or PackageManifest instance."], "warnings": []}
+
+    name = data.get("name")
+    if not name or not isinstance(name, str) or not name.strip():
+        errors.append("Manifest 'name' must be a non-empty string.")
+
+    version = str(data.get("version") or "")
+    if not version:
+        errors.append("Manifest 'version' is required.")
+    else:
+        # Check major version conformance
+        major_pkg = version.split(".")[0]
+        major_supported = PACKAGE_FORMAT_VERSION.split(".")[0]
+        if major_pkg != major_supported:
+            errors.append("Unsupported package format major version '{0}' (expected '{1}.x.x')".format(major_pkg, major_supported))
+
+    roots = data.get("roots")
+    if roots is None or not isinstance(roots, list):
+        errors.append("Manifest 'roots' must be a list of instance trees.")
+    elif len(roots) == 0:
+        warnings.append("Package contains zero root instances.")
+    else:
+        def validate_instance(inst: Any, path: str):
+            if not isinstance(inst, dict):
+                errors.append("Instance at {0} must be a dictionary.".format(path))
+                return
+            inst_name = inst.get("name")
+            if not inst_name or not isinstance(inst_name, str):
+                errors.append("Instance at {0} is missing required 'name' string.".format(path))
+            inst_class = inst.get("className") or inst.get("class")
+            if not inst_class or not isinstance(inst_class, str):
+                errors.append("Instance at {0} is missing required 'className' string.".format(path))
+            child_list = inst.get("children") or []
+            if not isinstance(child_list, list):
+                errors.append("Instance at {0} 'children' must be a list.".format(path))
+            else:
+                for idx, c in enumerate(child_list):
+                    validate_instance(c, "{0}/{1}".format(path, c.get("name", idx)))
+
+        for i, root in enumerate(roots):
+            validate_instance(root, "roots[{0}]".format(i))
+
+    # Verify integrity hash if present
+    integrity_hash = data.get("integrity_hash")
+    if integrity_hash:
+        expected = hashlib.sha256(compute_payload_canonical_bytes(data)).hexdigest()
+        if integrity_hash != expected:
+            errors.append("Integrity hash mismatch: expected {0}, got {1}.".format(expected, integrity_hash))
+
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+

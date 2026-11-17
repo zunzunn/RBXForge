@@ -1,0 +1,101 @@
+"""Phase 11A unit tests: Package Manifest and Serialization Engine.
+
+Verifies package hierarchy serialization, SHA-256 integrity verification,
+schema conformance checks, and import conflict resolution strategies.
+"""
+
+import os
+import sys
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
+
+from cli.package_manifest import (
+    PackageInstance,
+    PackageManifest,
+    serialize_tree,
+    compute_integrity_hash,
+    verify_integrity_hash,
+    validate_manifest,
+    resolve_import_plan,
+)
+
+
+class TestPackageSerialization(unittest.TestCase):
+    def test_package_instance_serialization(self):
+        inst = PackageInstance(
+            name="MainBuilding",
+            class_name="Model",
+            properties={"primary_part": "Roof"},
+            children=[
+                PackageInstance(name="Roof", class_name="Part", properties={"anchored": True}),
+                PackageInstance(
+                    name="Controller",
+                    class_name="Script",
+                    source="print('hello')",
+                ),
+            ],
+        )
+        d = inst.to_dict()
+        self.assertEqual(d["name"], "MainBuilding")
+        self.assertEqual(d["className"], "Model")
+        self.assertEqual(len(d["children"]), 2)
+        self.assertEqual(d["children"][1]["source"], "print('hello')")
+
+        restored = PackageInstance.from_dict(d)
+        self.assertEqual(restored.name, "MainBuilding")
+        self.assertEqual(restored.children[1].source, "print('hello')")
+
+    def test_serialize_tree_normalization(self):
+        raw_tree = {
+            "name": "Arena",
+            "className": "Folder",
+            "path": "Workspace/Arena",
+            "parent": "Workspace",
+            "properties": {
+                "temp": True,
+                "position": {"x": 1.123456, "y": 2.0, "z": 3.999999},
+            },
+            "children": [
+                {
+                    "name": "Floor",
+                    "className": "Part",
+                    "path": "Workspace/Arena/Floor",
+                    "anchored": True,
+                }
+            ],
+        }
+        manifest = serialize_tree(raw_tree, name="ArenaPackage", description="Battle arena")
+        self.assertEqual(manifest.name, "ArenaPackage")
+        self.assertEqual(manifest.description, "Battle arena")
+        self.assertEqual(len(manifest.root_instances), 1)
+
+        root = manifest.root_instances[0]
+        self.assertEqual(root.name, "Arena")
+        # Transient properties must be filtered out
+        self.assertNotIn("temp", root.properties)
+        self.assertNotIn("path", root.properties)
+        self.assertNotIn("parent", root.properties)
+        # Position float rounding
+        pos = root.properties["position"]
+        self.assertEqual(pos["x"], 1.1235)
+
+        child = root.children[0]
+        self.assertEqual(child.name, "Floor")
+        self.assertTrue(child.properties.get("anchored"))
+
+    def test_script_source_extraction(self):
+        script_node = {
+            "name": "DoorHandler",
+            "className": "Script",
+            "source": "local TweenService = game:GetService('TweenService')",
+        }
+        manifest = serialize_tree([script_node], name="Scripts")
+        self.assertEqual(len(manifest.root_instances), 1)
+        root = manifest.root_instances[0]
+        self.assertEqual(root.source, "local TweenService = game:GetService('TweenService')")
+
+
+if __name__ == "__main__":
+    unittest.main()

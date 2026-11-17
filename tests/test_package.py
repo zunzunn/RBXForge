@@ -157,6 +157,68 @@ class TestPackageValidation(unittest.TestCase):
         self.assertTrue(any("Integrity hash mismatch" in e for e in res["errors"]))
 
 
+class TestPackageConflictResolution(unittest.TestCase):
+    def test_conflict_strategy_rename(self):
+        nodes = [
+            {"name": "Coin", "className": "Part"},
+            {"name": "Gem", "className": "Part"},
+        ]
+        manifest = serialize_tree(nodes, name="Drops")
+        plan = resolve_import_plan(
+            manifest,
+            target_container_path="Workspace/Items",
+            existing_names=["Coin", "Coin_1"],
+            conflict_strategy="rename",
+        )
+        self.assertEqual(plan["total_roots"], 2)
+        actions = plan["actions"]
+        # Coin should be renamed to Coin_2 since Coin and Coin_1 exist
+        self.assertEqual(actions[0]["action"], "rename")
+        self.assertEqual(actions[0]["target_name"], "Coin_2")
+        self.assertEqual(actions[0]["target_path"], "Workspace/Items/Coin_2")
+
+        # Gem has no collision
+        self.assertEqual(actions[1]["action"], "create")
+        self.assertEqual(actions[1]["target_name"], "Gem")
+
+    def test_conflict_strategy_overwrite(self):
+        nodes = [{"name": "Coin", "className": "Part"}]
+        manifest = serialize_tree(nodes, name="Drops")
+        plan = resolve_import_plan(
+            manifest,
+            target_container_path="Workspace/Items",
+            existing_names=["Coin"],
+            conflict_strategy="overwrite",
+        )
+        self.assertEqual(plan["overwritten_count"], 1)
+        self.assertEqual(plan["actions"][0]["action"], "overwrite")
+        self.assertEqual(plan["actions"][0]["target_name"], "Coin")
+
+    def test_conflict_strategy_skip(self):
+        nodes = [{"name": "Coin", "className": "Part"}]
+        manifest = serialize_tree(nodes, name="Drops")
+        plan = resolve_import_plan(
+            manifest,
+            target_container_path="Workspace/Items",
+            existing_names=["Coin"],
+            conflict_strategy="skip",
+        )
+        self.assertEqual(plan["skipped_count"], 1)
+        self.assertEqual(plan["created_count"], 0)
+        self.assertEqual(plan["actions"][0]["action"], "skip")
+
+    def test_invalid_strategy_rejected(self):
+        nodes = [{"name": "Coin", "className": "Part"}]
+        manifest = serialize_tree(nodes, name="Drops")
+        with self.assertRaises(ValueError):
+            resolve_import_plan(
+                manifest,
+                target_container_path="Workspace/Items",
+                conflict_strategy="invalid_mode",
+            )
+
+
+
 
 
 if __name__ == "__main__":

@@ -2193,6 +2193,104 @@ def scenario_export_package_failure():
             proc.proc.kill()
 
 
+def scenario_import_package_success():
+    """--import-package-once waits for plugin, sends import_package request, and exits 0."""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({
+            "name": "PackA",
+            "version": "1.0.0",
+            "roots": [{"name": "P1", "className": "Part", "properties": {"anchored": True}}],
+        }, f)
+        pkg_path = f.name
+
+    try:
+        proc = Proc("--import-package-once", "--package-file", pkg_path, "--port", "0")
+        try:
+            host, port = proc.listening_addr()
+            sock = connect_ws(host, port)
+            send_json(sock, HELLO)
+            assert recv_json(sock)["type"] == "welcome", proc._output()
+
+            req = recv_json(sock)
+            assert req["type"] == "request", req
+            assert req["payload"]["tool"] == "import_package", req
+
+            send_json(sock, {
+                "type": "response",
+                "id": req["id"],
+                "version": PROTOCOL_VERSION,
+                "timestamp": 0.0,
+                "payload": {
+                    "ok": True,
+                    "result": {
+                        "deployed_count": 1,
+                        "target_container_path": "Workspace",
+                    },
+                },
+            })
+            sock.close()
+            rc = proc.wait()
+            assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+            assert proc.reader.contains("import_package OK: 1 instances deployed"), proc._output()
+            print("OK  import_package request sent; success response handled; clean exit")
+        finally:
+            if proc.proc.poll() is None:
+                proc.proc.kill()
+    finally:
+        if os.path.exists(pkg_path):
+            os.remove(pkg_path)
+
+
+def scenario_import_package_failure():
+    """--import-package-once reports failure response with exit 4."""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({
+            "name": "PackA",
+            "version": "1.0.0",
+            "roots": [{"name": "P1", "className": "Part"}],
+        }, f)
+        pkg_path = f.name
+
+    try:
+        proc = Proc("--import-package-once", "--package-file", pkg_path, "--port", "0")
+        try:
+            host, port = proc.listening_addr()
+            sock = connect_ws(host, port)
+            send_json(sock, HELLO)
+            assert recv_json(sock)["type"] == "welcome", proc._output()
+
+            req = recv_json(sock)
+            assert req["type"] == "request", req
+            assert req["payload"]["tool"] == "import_package", req
+
+            send_json(sock, {
+                "type": "response",
+                "id": req["id"],
+                "version": PROTOCOL_VERSION,
+                "timestamp": 0.0,
+                "payload": {
+                    "ok": False,
+                    "error": {
+                        "code": "execution_failed",
+                        "message": "container not found",
+                    },
+                },
+            })
+            sock.close()
+            rc = proc.wait()
+            assert rc == 4, rc
+            assert proc.reader.contains("import_package FAILED"), proc._output()
+            print("OK  import_package failure response reported; non-zero exit")
+        finally:
+            if proc.proc.poll() is None:
+                proc.proc.kill()
+    finally:
+        if os.path.exists(pkg_path):
+            os.remove(pkg_path)
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4465,6 +4563,8 @@ def main():
     scenario_repair_scene_cli_dry_run_flags()
     scenario_export_package_success()
     scenario_export_package_failure()
+    scenario_import_package_success()
+    scenario_import_package_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

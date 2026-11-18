@@ -2248,6 +2248,61 @@ local function handleRepairScene(id, params)
 	})
 end
 
+local function buildExportNode(inst, maxDepth, currentDepth)
+	currentDepth = currentDepth or 1
+	local node = {
+		name = inst.Name,
+		className = inst.ClassName,
+		properties = {},
+	}
+	if inst:IsA("BasePart") then
+		node.properties.anchored = inst.Anchored
+		node.properties.can_collide = inst.CanCollide
+		node.properties.transparency = inst.Transparency
+		pcall(function()
+			node.properties.position = { x = inst.Position.X, y = inst.Position.Y, z = inst.Position.Z }
+			node.properties.size = { x = inst.Size.X, y = inst.Size.Y, z = inst.Size.Z }
+			node.properties.color = inst.Color:ToHex()
+		end)
+	end
+	if inst:IsA("LuaSourceContainer") then
+		pcall(function()
+			node.source = inst.Source
+		end)
+	end
+
+	if currentDepth < maxDepth then
+		local children = {}
+		for _, child in ipairs(inst:GetChildren()) do
+			table.insert(children, buildExportNode(child, maxDepth, currentDepth + 1))
+		end
+		if #children > 0 then
+			node.children = children
+		end
+	end
+	return node
+end
+
+local function handleExportPackage(id, params)
+	params = params or {}
+	local targetPath = params.target_path or "Workspace"
+	local segments = splitPathSegments(targetPath)
+	local root = resolveInstance(segments)
+	if not root then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "export target not found: " .. tostring(targetPath),
+		})
+	end
+
+	local exportTree = buildExportNode(root, 10, 1)
+	log(string.format("export_package OK: exported %s (%s)", root.Name, root.ClassName))
+	return sendResponse(id, true, {
+		target_path = targetPath,
+		tree = { exportTree },
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2280,6 +2335,7 @@ registerTool("delete_instance", handleDeleteInstance)
 registerTool("lint_project", handleLintProject)
 registerTool("profile_scene", handleProfileScene)
 registerTool("repair_scene", handleRepairScene)
+registerTool("export_package", handleExportPackage)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

@@ -4315,6 +4315,16 @@ def repl(rbx, console, prompt="RBXForge> "):
                 if after:
                     params["target_path"] = after
             rbx.repair_scene(params)
+        elif command == "export":
+            after = line.strip()[len(command):].strip()
+            params = {"target_path": "Workspace", "name": "Package"}
+            if after:
+                parts = after.split(None, 1)
+                if len(parts) >= 1:
+                    params["target_path"] = parts[0]
+                if len(parts) >= 2:
+                    params["output_file"] = parts[1]
+            rbx.export_package(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None

@@ -4325,6 +4325,18 @@ def repl(rbx, console, prompt="RBXForge> "):
                 if len(parts) >= 2:
                     params["output_file"] = parts[1]
             rbx.export_package(params)
+        elif command == "import":
+            after = line.strip()[len(command):].strip()
+            params = {"target_container_path": "Workspace", "conflict_strategy": "rename"}
+            if after:
+                parts = after.split(None, 2)
+                if len(parts) >= 1:
+                    params["package_file"] = parts[0]
+                if len(parts) >= 2:
+                    params["target_container_path"] = parts[1]
+                if len(parts) >= 3:
+                    params["conflict_strategy"] = parts[2]
+            rbx.import_package(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None

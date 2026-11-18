@@ -4801,6 +4801,23 @@ def main(argv=None):
         help="optional file path to save exported PackageManifest JSON",
     )
     parser.add_argument(
+        "--import-package-once", action="store_true", default=False,
+        help="import a PackageManifest into Studio and exit",
+    )
+    parser.add_argument(
+        "--package-file", default=None,
+        help="path of PackageManifest JSON file to import for --import-package-once",
+    )
+    parser.add_argument(
+        "--import-target", default="Workspace",
+        help="target container path for --import-package-once (default: Workspace)",
+    )
+    parser.add_argument(
+        "--import-strategy", default="rename",
+        choices=["rename", "overwrite", "skip"],
+        help="conflict strategy for --import-package-once (default: rename)",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -4964,6 +4981,16 @@ def main(argv=None):
             if args.export_output:
                 params["output_file"] = args.export_output
             return 0 if rbx.export_package(params, timeout=args.request_timeout) else 4
+        if args.import_package_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = {
+                "target_container_path": args.import_target or "Workspace",
+                "conflict_strategy": args.import_strategy or "rename",
+            }
+            if args.package_file:
+                params["package_file"] = args.package_file
+            return 0 if rbx.import_package(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

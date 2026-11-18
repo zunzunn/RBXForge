@@ -2303,6 +2303,99 @@ local function handleExportPackage(id, params)
 	})
 end
 
+local function instantiatePackageNode(nodeData, parentInst)
+	local className = nodeData.className or "Folder"
+	local ok, inst = pcall(function()
+		return Instance.new(className)
+	end)
+	if not ok or not inst then
+		return nil
+	end
+	inst.Name = nodeData.name or "Instance"
+
+	local props = nodeData.properties or {}
+	if inst:IsA("BasePart") then
+		if props.anchored ~= nil then inst.Anchored = props.anchored end
+		if props.can_collide ~= nil then inst.CanCollide = props.can_collide end
+		if props.transparency ~= nil then inst.Transparency = props.transparency end
+		if type(props.position) == "table" then
+			pcall(function()
+				inst.Position = Vector3.new(props.position.x or 0, props.position.y or 0, props.position.z or 0)
+			end)
+		end
+		if type(props.size) == "table" then
+			pcall(function()
+				inst.Size = Vector3.new(props.size.x or 4, props.size.y or 1, props.size.z or 2)
+			end)
+		end
+	end
+	if inst:IsA("LuaSourceContainer") and nodeData.source then
+		pcall(function()
+			inst.Source = nodeData.source
+		end)
+	end
+
+	inst.Parent = parentInst
+
+	if nodeData.children and #nodeData.children > 0 then
+		for _, childNode in ipairs(nodeData.children) do
+			instantiatePackageNode(childNode, inst)
+		end
+	end
+	return inst
+end
+
+local function handleImportPackage(id, params)
+	params = params or {}
+	local targetContainerPath = params.target_container_path or "Workspace"
+	local plan = params.plan or {}
+	local actions = plan.actions or {}
+
+	local segments = splitPathSegments(targetContainerPath)
+	local container = resolveInstance(segments)
+	if not container then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "import target container not found: " .. tostring(targetContainerPath),
+		})
+	end
+
+	local deployedCount = 0
+	for _, act in ipairs(actions) do
+		local actionType = act.action
+		local targetName = act.target_name or act.original_name
+		local instData = act.instance
+
+		if actionType == "overwrite" then
+			local existing = container:FindFirstChild(targetName)
+			if existing then
+				pcall(function() existing:Destroy() end)
+			end
+		end
+
+		if (actionType == "create" or actionType == "rename" or actionType == "overwrite") and instData then
+			instData.name = targetName
+			local newInst = instantiatePackageNode(instData, container)
+			if newInst then
+				deployedCount = deployedCount + 1
+			end
+		end
+	end
+
+	pcall(function()
+		local chs = game:GetService("ChangeHistoryService")
+		if chs then
+			chs:SetWaypoint("RBXForge import_package")
+		end
+	end)
+
+	log(string.format("import_package OK: deployed %d instances under %s", deployedCount, targetContainerPath))
+	return sendResponse(id, true, {
+		deployed_count = deployedCount,
+		target_container_path = targetContainerPath,
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2336,6 +2429,7 @@ registerTool("lint_project", handleLintProject)
 registerTool("profile_scene", handleProfileScene)
 registerTool("repair_scene", handleRepairScene)
 registerTool("export_package", handleExportPackage)
+registerTool("import_package", handleImportPackage)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

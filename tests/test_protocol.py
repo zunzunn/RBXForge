@@ -3299,6 +3299,57 @@ def scenario_repair_scene_validation():
     print("OK  repair_scene schema validation")
 
 
+def scenario_export_package_validation():
+    """export_package schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("export_package")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"target_path": "Workspace", "name": "Arena"})
+    tool.validate({})
+
+    for bad in [
+        {"target_path": ""},
+        {"name": ""},
+    ]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("export_package accepted: {0!r}".format(bad))
+
+    print("OK  export_package schema validation")
+
+
+def scenario_import_package_validation():
+    """import_package schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("import_package")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"manifest": {"name": "Test"}, "conflict_strategy": "rename"})
+    tool.validate({"package_file": "pkg.json", "conflict_strategy": "overwrite"})
+    tool.validate({})
+
+    for bad in [
+        {"target_container_path": ""},
+        {"conflict_strategy": "invalid_mode"},
+    ]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("import_package accepted: {0!r}".format(bad))
+
+    print("OK  import_package schema validation")
+
+
 def scenario_modify_instance_validation():
     """modify_instance must validate path + the property allowlist strictly:
     valid BasePart and SpawnLocation modifications pass, unknown properties,
@@ -4285,6 +4336,8 @@ def main():
     scenario_lint_project_validation()
     scenario_profile_scene_validation()
     scenario_repair_scene_validation()
+    scenario_export_package_validation()
+    scenario_import_package_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

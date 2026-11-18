@@ -2112,6 +2112,87 @@ def scenario_repair_scene_cli_dry_run_flags():
             proc.proc.kill()
 
 
+def scenario_export_package_success():
+    """--export-package-once waits for plugin, sends export_package request, and exits 0."""
+    proc = Proc("--export-package-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+        assert req["payload"]["params"]["target_path"] == "Workspace", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace",
+                    "tree": [
+                        {
+                            "name": "Map",
+                            "className": "Model",
+                            "children": [
+                                {"name": "Part1", "className": "Part", "properties": {"anchored": True}}
+                            ],
+                        }
+                    ],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("export_package OK: 1 roots"), proc._output()
+        print("OK  export_package request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_export_package_failure():
+    """--export-package-once reports failure response with exit 4."""
+    proc = Proc("--export-package-once", "--export-target", "Workspace/Missing", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {
+                    "code": "not_found",
+                    "message": "target not found: Workspace/Missing",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, rc
+        assert proc.reader.contains("export_package FAILED"), proc._output()
+        print("OK  export_package failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4382,6 +4463,8 @@ def main():
     scenario_repair_scene_success()
     scenario_repair_scene_failure()
     scenario_repair_scene_cli_dry_run_flags()
+    scenario_export_package_success()
+    scenario_export_package_failure()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

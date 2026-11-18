@@ -1612,7 +1612,10 @@ def export_package_tool():
     Serializes an instance subtree into a portable canonical JSON PackageManifest
     with SHA-256 integrity verification.
     """
-    import cli.package_manifest as pkg
+    try:
+        import cli.package_manifest as pkg
+    except ImportError:
+        import package_manifest as pkg
 
     def run(rbx, params, timeout):
         target_path = (params or {}).get("target_path", "Workspace")
@@ -1688,7 +1691,10 @@ def import_package_tool():
     Deserializes and validates a PackageManifest, calculates collision resolutions,
     and deploys instance hierarchies into Studio.
     """
-    import cli.package_manifest as pkg
+    try:
+        import cli.package_manifest as pkg
+    except ImportError:
+        import package_manifest as pkg
 
     def run(rbx, params, timeout):
         manifest_data = (params or {}).get("manifest")

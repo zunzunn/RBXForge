@@ -2291,6 +2291,104 @@ def scenario_import_package_failure():
             os.remove(pkg_path)
 
 
+def scenario_export_package_cli_target_and_output_flags():
+    """--export-package-once passes --export-target and --export-output cleanly."""
+    proc = Proc(
+        "--export-package-once",
+        "--export-target", "Workspace/Arena",
+        "--export-output", "out.json",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+        assert req["payload"]["params"]["target_path"] == "Workspace/Arena", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "tree": [{"name": "Arena", "className": "Folder"}],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, rc
+        print("OK  --export-package-once with custom target and output flags passes arguments cleanly")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+        if os.path.exists("out.json"):
+            os.remove("out.json")
+
+
+def scenario_import_package_cli_target_and_strategy_flags():
+    """--import-package-once passes --import-target and --import-strategy cleanly."""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({
+            "name": "CustomPack",
+            "version": "1.0.0",
+            "roots": [{"name": "P1", "className": "Part"}],
+        }, f)
+        pkg_path = f.name
+
+    try:
+        proc = Proc(
+            "--import-package-once",
+            "--package-file", pkg_path,
+            "--import-target", "Workspace/Special",
+            "--import-strategy", "overwrite",
+            "--port", "0",
+        )
+        try:
+            host, port = proc.listening_addr()
+            sock = connect_ws(host, port)
+            send_json(sock, HELLO)
+            assert recv_json(sock)["type"] == "welcome", proc._output()
+
+            req = recv_json(sock)
+            assert req["type"] == "request", req
+            assert req["payload"]["tool"] == "import_package", req
+            assert req["payload"]["params"]["target_container_path"] == "Workspace/Special", req
+            assert req["payload"]["params"]["conflict_strategy"] == "overwrite", req
+
+            send_json(sock, {
+                "type": "response",
+                "id": req["id"],
+                "version": PROTOCOL_VERSION,
+                "timestamp": 0.0,
+                "payload": {
+                    "ok": True,
+                    "result": {
+                        "deployed_count": 1,
+                        "target_container_path": "Workspace/Special",
+                    },
+                },
+            })
+            sock.close()
+            rc = proc.wait()
+            assert rc == 0, rc
+            print("OK  --import-package-once with custom target and strategy flags passes arguments cleanly")
+        finally:
+            if proc.proc.poll() is None:
+                proc.proc.kill()
+    finally:
+        if os.path.exists(pkg_path):
+            os.remove(pkg_path)
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4605,6 +4703,8 @@ def main():
     scenario_export_package_failure()
     scenario_import_package_success()
     scenario_import_package_failure()
+    scenario_export_package_cli_target_and_output_flags()
+    scenario_import_package_cli_target_and_strategy_flags()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

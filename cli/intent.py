@@ -1098,6 +1098,82 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target == "export_package":
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under|from)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        name = "Package"
+        m_name = re.search(r"(?:name|named|called|as)\s+([A-Za-z0-9_]+)", request)
+        if m_name:
+            name = m_name.group(1).strip()
+        args = {"target_path": target_path, "name": name}
+        m_file = re.search(r"(?:to|file)\s+([A-Za-z0-9_./\-]+\.json)", request)
+        if m_file:
+            args["output_file"] = m_file.group(1).strip()
+
+        actions = [
+            {
+                "tool": "export_package",
+                "arguments": args,
+                "reason": "Export instance hierarchy into portable PackageManifest with integrity hash",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["package manifest exported"],
+                "unsupported_capabilities": [],
+                "note": "Ready to export package using export_package step.",
+            },
+        }
+
+    if target == "import_package":
+        target_container_path = "Workspace"
+        m = re.search(r"(?:into|to|under|in)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_container_path = m.group(1).strip()
+        args = {"target_container_path": target_container_path}
+        m_file = re.search(r"([A-Za-z0-9_./\-]+\.json)", request)
+        if m_file:
+            args["package_file"] = m_file.group(1).strip()
+        strategy = "rename"
+        if "overwrite" in request.lower():
+            strategy = "overwrite"
+        elif "skip" in request.lower():
+            strategy = "skip"
+        args["conflict_strategy"] = strategy
+
+        actions = [
+            {
+                "tool": "import_package",
+                "arguments": args,
+                "reason": "Import PackageManifest instances with conflict resolution",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "mutate",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["package instances imported into container"],
+                "unsupported_capabilities": [],
+                "note": "Ready to import package using import_package step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

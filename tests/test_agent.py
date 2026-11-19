@@ -1369,6 +1369,55 @@ def scenario_agent_export_package_query():
     print("OK  agent executes export_package query and reports manifest findings")
 
 
+def scenario_agent_export_then_import_package():
+    """Phase 11A: multi-step flow chaining export_package query with import_package deployment."""
+    mod = load_agent_module()
+    step1_call = json.dumps({
+        "tool": "export_package",
+        "arguments": {"target_path": "Workspace.Shop"},
+    })
+    step2_call = json.dumps({
+        "tool": "import_package",
+        "arguments": {
+            "manifest": {
+                "name": "ShopPack",
+                "version": "1.0.0",
+                "roots": [{"name": "Shop", "className": "Model"}],
+            },
+            "target_container_path": "Workspace.District2",
+            "conflict_strategy": "rename",
+        },
+    })
+    provider = SequenceProvider([step1_call, step2_call])
+    rbx = MultiFakeRBX({
+        "export_package": {
+            "ok": True,
+            "result": {
+                "tree": [
+                    {
+                        "name": "Shop",
+                        "className": "Model",
+                        "children": [{"name": "Counter", "className": "Part"}],
+                    }
+                ],
+            },
+        },
+        "import_package": {
+            "ok": True,
+            "result": {
+                "deployed_count": 1,
+                "target_container_path": "Workspace.District2",
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("package the shop and clone it into District2")
+    assert result.ok is True, result
+    assert result.tool.name == "import_package", result
+    assert [step["tool"] for step in result.steps] == ["export_package", "import_package"], result.steps
+    print("OK  agent chains export_package with import_package across containers")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3884,6 +3933,7 @@ def main():
     scenario_agent_repair_scene_dry_run_preview()
     scenario_agent_lint_then_repair_scene()
     scenario_agent_export_package_query()
+    scenario_agent_export_then_import_package()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

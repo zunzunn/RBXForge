@@ -1337,6 +1337,38 @@ def scenario_agent_lint_then_repair_scene():
     print("OK  agent chains lint_project diagnostics with repair_scene healing in a multi-step flow")
 
 
+def scenario_agent_export_package_query():
+    """Phase 11A: agent executes export_package query and reports manifest findings."""
+    mod = load_agent_module()
+    export_call = json.dumps({
+        "tool": "export_package",
+        "arguments": {"target_path": "Workspace.Shop"},
+    })
+    final_msg = json.dumps({"message": "Successfully exported Workspace.Shop into a PackageManifest with 1 root."})
+    provider = SequenceProvider([export_call, final_msg])
+    rbx = MultiFakeRBX({
+        "export_package": {
+            "ok": True,
+            "result": {
+                "tree": [
+                    {
+                        "name": "Shop",
+                        "className": "Model",
+                        "children": [{"name": "Counter", "className": "Part", "properties": {"anchored": True}}],
+                    }
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("export package from Workspace.Shop")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "PackageManifest" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["export_package"], result.steps
+    print("OK  agent executes export_package query and reports manifest findings")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3818,6 +3850,7 @@ def main():
     scenario_agent_analyze_then_profile_scene()
     scenario_agent_repair_scene_dry_run_preview()
     scenario_agent_lint_then_repair_scene()
+    scenario_agent_export_package_query()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

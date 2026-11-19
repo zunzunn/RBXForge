@@ -1003,6 +1003,22 @@ mutations executed during a session.
 - Tool integration: `repair_scene` registered in tool registry, exposed in CLI (`--repair-scene-once`, `--repair-dry-run`), REPL (`repair [path]`), and Agent loop.
 - Plugin mutation: `plugin/rbxforge.lua` `handleRepairScene` handler executing safe instance updates in Studio.
 
+### Phase 11A — Place Package Manifest & Sync
+
+> **Status:** Done. `export_package` and `import_package` tools provide portable, deterministic
+> JSON packaging for Roblox hierarchies with SHA-256 integrity verification, schema validation,
+> and conflict resolution.
+
+**Goal:** enable seamless packaging and distribution of subtrees, models, and scripts across places and projects.
+
+**Deliverables:**
+
+- `cli/package_manifest.py`: canonical packaging engine with `PackageManifest`, `PackageInstance`, normalization, SHA-256 integrity hashing, and conflict resolution (`rename`, `overwrite`, `skip`).
+- Tools: `export_package` (query tool) and `import_package` (action tool) registered in CLI tool registry.
+- Plugin handlers: `plugin/rbxforge.lua` `handleExportPackage` and `handleImportPackage`.
+- CLI & REPL: `--export-package-once`, `--import-package-once`, REPL `export [path] [file]`, `import [file] [path] [strategy]`.
+- Reversibility: full integration with `SessionHistory` and `history_undo`.
+
 ---
 
 ## No Dates
@@ -1031,5 +1047,5 @@ estimates are avoided until the system is real and measurable.
 | Phase 8 — Coherent Scene Construction | **In progress** (8A scene-aware building done: `build` orchestration tool enters multi-object build mode with a bounded raised tool-call budget; the Agent inspects the scene, executes multiple `create_part` / `create_script` / `insert_asset` / `modify_instance` steps, and verifies every created path before reporting success; partial failures and verification failures report `build_failed`. 8B intelligent build planning done: `plan_build` validates and stores a structured bounded plan inside build mode, the Agent tracks plan execution, skips redundant `inspect_instance` calls, and generates a natural-language summary of what was built. 8C bounded scene planning done: `plan_scene` (`cli/scene_planner.py`) resolves spatial relationships into a bounded, deterministic placement plan whose `slot`s `insert_asset` executes via `plan_slot` (planned position is authoritative; unknown slots are rejected before the wire). 8D iterative build editing done: lightweight `recent_build_context` persists across requests, `edit_build` activates edit mode, `delete_instance` removes objects from the recent build context, and the Agent verifies modified/created/deleted paths before reporting success. 8E scene checkpoints done: `save_checkpoint` and `restore_checkpoint` provide state snapshot capture and rollback in Studio. 9A robust scene understanding done: `analyze_scene` returns a bounded, deterministic summary of landmarks, models, groups, class counts, and query-relevant objects so the model can understand larger scenes before acting. 9B natural-language build intent done: `decompose_intent` translates higher-level build/edit requests into structured, bounded execution plans that use only the current toolset and explicitly report unsupported capabilities) |
 | Phase 9 — Session History & Undo/Redo | **Done** (9A scene analysis done; 9B intent decomposition done; 9C differential undo/redo session history done) |
 | Phase 10 — Static Analysis, Profiling & Scene Healing | **Done** (10A project linting and static code validation done: `lint_project`; 10B scene profiling and performance diagnostics done: `profile_scene`; 10C scene repair and auto-healing done: `repair_scene`) |
-| Phase 11 — Place Packaging & Manifest Sync | **Planned** (11A place package manifest and sync; 11B live sync & collaboration protocol) |
+| Phase 11 — Place Packaging & Manifest Sync | **In progress** (11A place package manifest and sync done: `export_package`, `import_package`; 11B live sync & collaboration protocol planned) |
 | Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **Planned** (12A asset bundle pipeline; 12B autonomous orchestration & v1.0.0 release) |

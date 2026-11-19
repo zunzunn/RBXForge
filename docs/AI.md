@@ -365,7 +365,7 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
 - Indexing / selective pre-loading of persistent project context remains a long-term, phased
   capability (Phase 4 in [ROADMAP.md](./ROADMAP.md)).
 
-## Scene Analysis, Diagnostics & Healing Workflows (Phases 9 & 10)
+## Scene Analysis, Diagnostics & Healing Workflows (Phases 9, 10 & 11)
 
 - The Agent loop incorporates static code and hierarchy validation (`lint_project`, Phase 10A)
   and performance diagnostics (`profile_scene`, Phase 10B) as read-only query tools.
@@ -379,6 +379,9 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
   - In dry-run mode (`dry_run=true`), `repair_scene` operates as an inspection query tool, allowing the agent to preview proposed remediations (anchoring, primary parts, naming sanitization, light optimization) without mutating the scene.
   - In execution mode (`dry_run=false`), `repair_scene` acts as an action tool, committing verified mutations in Studio while recording differential undo entries in `SessionHistory` and Studio `ChangeHistoryService`.
   - Multi-step diagnosis and healing: the agent can chain `lint_project` -> `repair_scene(dry_run=true)` -> `repair_scene(dry_run=false)` -> `profile_scene` for end-to-end autonomous scene healing.
+- **Place Packaging & Cross-Place Sync (`export_package` & `import_package`, Phase 11A):**
+  - Canonical Subtree Packaging: `export_package` enables the model to inspect and serialize complete instance hierarchies into portable JSON manifests with SHA-256 payload integrity hashing.
+  - Deterministic Import Resolution: `import_package` acts as an action tool to reconstruct hierarchies into Studio containers with conflict resolution strategies (`rename`, `overwrite`, `skip`), logging full undo history.
 
 ## Failure Handling (Implemented at the provider + agent layers)
 

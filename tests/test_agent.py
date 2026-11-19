@@ -1424,6 +1424,39 @@ def scenario_repair_scene_action_tool():
     print("OK  repair_scene is an action tool: executed once, loop stops, ok reported")
 
 
+def scenario_agent_import_package_action():
+    """Phase 11A: import_package is an action tool: executed once, loop stops, ok reported."""
+    mod = load_agent_module()
+    import_call = json.dumps({
+        "tool": "import_package",
+        "arguments": {
+            "manifest": {
+                "name": "TowerPack",
+                "version": "1.0.0",
+                "roots": [{"name": "Tower", "className": "Model"}],
+            },
+            "target_container_path": "Workspace.Level1",
+        },
+    })
+    provider = SequenceProvider([import_call])
+    rbx = MultiFakeRBX({
+        "import_package": {
+            "ok": True,
+            "result": {
+                "deployed_count": 1,
+                "target_container_path": "Workspace.Level1",
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("import package into Workspace.Level1")
+    assert result.ok is True, result
+    assert result.tool.name == "import_package", result
+    assert len(provider.chat_calls) == 1, len(provider.chat_calls)
+    assert [step["tool"] for step in result.steps] == ["import_package"], result.steps
+    print("OK  import_package is an action tool: executed once, loop stops, ok reported")
+
+
 def scenario_multistep_inspect_then_create_part():
     """The model must be able to inspect an object and then execute create_part
     using the gathered context; the loop permits one optional inspect_instance
@@ -3862,6 +3895,7 @@ def main():
     scenario_checkpoint_action_tools()
     scenario_agent_history_undo_action()
     scenario_repair_scene_action_tool()
+    scenario_agent_import_package_action()
     scenario_insert_asset_action_tool()
     scenario_plan_scene_then_insert_by_slot()
     scenario_scene_aware_building()

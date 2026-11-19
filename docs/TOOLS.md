@@ -1,12 +1,13 @@
 # RBXForge — Tool System
 
-> **Status:** Thirty-one tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Thirty-three tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
-> lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C); the rest is conceptual. The **Phase 4D bounded multi-step
+> lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C,
+> export_package and import_package in Phase 11A); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
@@ -15,8 +16,9 @@
 > build/edit intent decomposition, Phase 9C adds `history_summary`, `history_undo`, and
 > `history_redo` for differential transaction tracking and rollback, Phase 10A adds
 > `lint_project` for static project validation, Phase 10B adds `profile_scene` for
-> performance diagnostics and budget verification, and Phase 10C adds `repair_scene`
-> for automated, reversible scene defect healing.
+> performance diagnostics and budget verification, Phase 10C adds `repair_scene`
+> for automated, reversible scene defect healing, and Phase 11A adds `export_package`
+> and `import_package` for portable manifest packaging and cross-place sync.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -637,6 +639,36 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `dry_run` — optional boolean (default `false`). When `true`, returns proposed repair actions without mutating the scene.
 - **Reversibility & History:** All mutations are recorded in `SessionHistory` and Studio `ChangeHistoryService` for differential undo/redo via `history_undo`.
 - **CLI & REPL:** REPL command `repair [path]` and one-shot `--repair-scene-once [--repair-target PATH] [--repair-dry-run]`.
+
+### export_package (Phase 11A)
+
+- **Purpose:** Serializes an instance subtree into a portable canonical JSON PackageManifest with
+  SHA-256 integrity verification.
+- **Payload:** Extracts instance trees, normalizes properties (filtering transient IDs and paths),
+  extracts Luau script sources, and computes a deterministic SHA-256 payload digest.
+- **Inputs:**
+  - `target_path` — optional string (default `"Workspace"`).
+  - `name` — optional package name string (default `"Package"`).
+  - `description` — optional description string.
+  - `author` — optional author string (default `"RBXForge"`).
+  - `output_file` — optional filesystem path to write the JSON manifest.
+- **CLI & REPL:** REPL command `export [path] [file]` and one-shot `--export-package-once [--export-target PATH] [--export-output FILE]`.
+
+### import_package (Phase 11A)
+
+- **Purpose:** Deserializes, validates, and instantiates a PackageManifest into Studio with
+  deterministic conflict resolution.
+- **Conflict Strategies:**
+  - `rename` (default): appends numerical suffix (`_1`, `_2`) to prevent naming collisions without data loss.
+  - `overwrite`: replaces existing instances with identical names in target container.
+  - `skip`: ignores colliding instances, keeping existing Studio objects intact.
+- **Reversibility & History:** All imported instances record differential transactions into `SessionHistory` and Studio `ChangeHistoryService` for rollback.
+- **Inputs:**
+  - `manifest` — optional dictionary containing a canonical PackageManifest.
+  - `package_file` — optional filesystem path to a PackageManifest JSON file.
+  - `target_container_path` — optional string destination path (default `"Workspace"`).
+  - `conflict_strategy` — optional enum (`"rename"`, `"overwrite"`, `"skip"`, default `"rename"`).
+- **CLI & REPL:** REPL command `import [file] [path] [strategy]` and one-shot `--import-package-once [--package-file FILE] [--import-target PATH] [--import-strategy STRATEGY]`.
 
 ## Conceptual Tool List
 

@@ -313,6 +313,9 @@ def _extract_target(tokens):
     # Then check package export keywords
     if "export" in tokens:
         return "export_package"
+    # Then check package import keywords
+    if "import" in tokens:
+        return "import_package"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -547,6 +550,10 @@ def classify_intent(request):
 
     if target == "export_package":
         return {"action": "query", "target": "export_package", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "import_package":
+        return {"action": "mutate", "target": "import_package", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an

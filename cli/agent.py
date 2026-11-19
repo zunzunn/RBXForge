@@ -224,6 +224,7 @@ ACTION_TOOLS = frozenset(
         "insert_asset",
         "delete_instance",
         "repair_scene",
+        "import_package",
     }
 )
 
@@ -548,6 +549,8 @@ def build_system_prompt(registry):
         "Use it to evaluate draw calls, triangle counts, physics load, and performance bottlenecks.\n"
         "- repair_scene performs automated, reversible repairs on scene hierarchy, geometry, and naming defects (Phase 10C). "
         "Use dry_run=true to preview proposed fixes before applying them.\n"
+        "- export_package serializes a subtree into a portable JSON PackageManifest with SHA-256 verification (Phase 11A).\n"
+        "- import_package deploys a PackageManifest into Studio with conflict resolution (rename, overwrite, skip) (Phase 11A).\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

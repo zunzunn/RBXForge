@@ -446,6 +446,33 @@ def scenario_repair_scene_preview_intent():
     print("OK  repair scene dry-run preview intent decomposes cleanly")
 
 
+def scenario_export_package_intent():
+    """Export package requests decompose into export_package actions."""
+    output = intent.decompose_intent("export package from Workspace/Arena to arena.json", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "export_package", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/Arena", actions
+    assert actions[0]["arguments"]["output_file"] == "arena.json", actions
+    print("OK  export package intent decomposes into export_package step")
+
+
+def scenario_import_package_intent():
+    """Import package requests decompose into import_package actions."""
+    output = intent.decompose_intent("import arena.json into Workspace/Map with overwrite", {})
+    res = output["result"]
+    assert res["action"] == "mutate", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "import_package", actions
+    assert actions[0]["arguments"]["package_file"] == "arena.json", actions
+    assert actions[0]["arguments"]["target_container_path"] == "Workspace/Map", actions
+    assert actions[0]["arguments"]["conflict_strategy"] == "overwrite", actions
+    print("OK  import package intent decomposes into import_package step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -466,6 +493,8 @@ def main():
     scenario_profile_scene_custom_budget_intent()
     scenario_repair_scene_intent()
     scenario_repair_scene_preview_intent()
+    scenario_export_package_intent()
+    scenario_import_package_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

@@ -151,6 +151,43 @@ class TestChangeDeltaDiffing(unittest.TestCase):
         self.assertEqual(deltas[0].path, "Workspace/Part2")
 
 
+class TestCollisionDetectionAndResolution(unittest.TestCase):
+    def test_detect_conflicting_property_mutation(self):
+        ld = ChangeDelta(action="update", path="Workspace/Light", property_name="color", old_value="White", new_value="Red", seq=2)
+        rd = ChangeDelta(action="update", path="Workspace/Light", property_name="color", old_value="White", new_value="Blue", seq=3)
+        cols = detect_collisions([ld], [rd])
+        self.assertEqual(len(cols), 1)
+        self.assertEqual(cols[0]["type"], "property_conflict")
+
+    def test_detect_delete_modify_conflict(self):
+        ld = ChangeDelta(action="update", path="Workspace/Tree", property_name="size", old_value={"x": 1}, new_value={"x": 2})
+        rd = ChangeDelta(action="delete", path="Workspace/Tree", old_value={"name": "Tree"})
+        cols = detect_collisions([ld], [rd])
+        self.assertEqual(len(cols), 1)
+        self.assertEqual(cols[0]["type"], "delete_modify_conflict")
+
+    def test_resolve_last_write_wins(self):
+        ld = ChangeDelta(action="update", path="Workspace/Part", property_name="anchored", new_value=True, seq=5, client_id="A")
+        rd = ChangeDelta(action="update", path="Workspace/Part", property_name="anchored", new_value=False, seq=8, client_id="B")
+        cols = detect_collisions([ld], [rd])
+        winning = resolve_collisions(cols, strategy="last_write_wins")
+        self.assertEqual(len(winning), 1)
+        self.assertEqual(winning[0].client_id, "B")
+        self.assertFalse(winning[0].new_value)
+
+    def test_resolve_local_and_remote_wins(self):
+        ld = ChangeDelta(action="update", path="Workspace/Part", property_name="anchored", new_value=True, seq=5, client_id="local")
+        rd = ChangeDelta(action="update", path="Workspace/Part", property_name="anchored", new_value=False, seq=8, client_id="remote")
+        cols = detect_collisions([ld], [rd])
+
+        local_win = resolve_collisions(cols, strategy="local_wins")
+        self.assertEqual(local_win[0].new_value, True)
+
+        remote_win = resolve_collisions(cols, strategy="remote_wins")
+        self.assertEqual(remote_win[0].new_value, False)
+
+
+
 
 
 if __name__ == "__main__":

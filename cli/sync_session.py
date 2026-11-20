@@ -277,3 +277,77 @@ def compute_scene_diff(
     return deltas
 
 
+def detect_collisions(
+    local_deltas: List[ChangeDelta],
+    remote_deltas: List[ChangeDelta],
+) -> List[Dict[str, Any]]:
+    """Identify conflicting operations affecting identical instance targets."""
+    collisions = []
+    # Index remote deltas by (path, property)
+    remote_index: Dict[str, List[ChangeDelta]] = {}
+    for rd in remote_deltas:
+        key = f"{rd.path}::{rd.property_name or '*'}"
+        remote_index.setdefault(key, []).append(rd)
+
+    for ld in local_deltas:
+        prop_key = f"{ld.path}::{ld.property_name or '*'}"
+        wildcard_key = f"{ld.path}::*"
+
+        candidates = remote_index.get(prop_key, [])
+        if wildcard_key != prop_key:
+            candidates.extend(remote_index.get(wildcard_key, []))
+
+        for cand in candidates:
+            # Check if conflicting (e.g. different new values on same property, or modify vs delete)
+            if ld.action == cand.action and ld.property_name == cand.property_name:
+                if ld.new_value != cand.new_value:
+                    collisions.append({
+                        "path": ld.path,
+                        "property": ld.property_name,
+                        "local": ld,
+                        "remote": cand,
+                        "type": "property_conflict",
+                    })
+            elif (ld.action == "delete" and cand.action in ("update", "create")) or (
+                cand.action == "delete" and ld.action in ("update", "create")
+            ):
+                collisions.append({
+                    "path": ld.path,
+                    "property": ld.property_name,
+                    "local": ld,
+                    "remote": cand,
+                    "type": "delete_modify_conflict",
+                })
+
+    return collisions
+
+
+def resolve_collisions(
+    collisions: List[Dict[str, Any]],
+    strategy: str = "last_write_wins",
+) -> List[ChangeDelta]:
+    """Resolve detected collisions and return the winning ChangeDeltas."""
+    strat = strategy.lower().strip()
+    resolved: List[ChangeDelta] = []
+
+    for col in collisions:
+        local_d = col["local"]
+        remote_d = col["remote"]
+
+        if strat == "local_wins":
+            resolved.append(local_d)
+        elif strat == "remote_wins":
+            resolved.append(remote_d)
+        else:  # default last_write_wins
+            if local_d.seq > remote_d.seq:
+                resolved.append(local_d)
+            elif remote_d.seq > local_d.seq:
+                resolved.append(remote_d)
+            else:
+                # Deterministic tie break on client_id
+                resolved.append(local_d if local_d.client_id >= remote_d.client_id else remote_d)
+
+    return resolved
+
+
+

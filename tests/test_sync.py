@@ -104,6 +104,54 @@ class TestVectorClock(unittest.TestCase):
         self.assertFalse(c_branch1.dominates(c_branch2))
 
 
+class TestChangeDeltaDiffing(unittest.TestCase):
+    def test_detect_created_instance(self):
+        base = {"Workspace/Baseplate": {"name": "Baseplate", "className": "Part"}}
+        curr = {
+            "Workspace/Baseplate": {"name": "Baseplate", "className": "Part"},
+            "Workspace/NewPart": {"name": "NewPart", "className": "Part", "properties": {"anchored": True}},
+        }
+        deltas = compute_scene_diff(base, curr, client_id="user_1", seq=5)
+        self.assertEqual(len(deltas), 1)
+        self.assertEqual(deltas[0].action, "create")
+        self.assertEqual(deltas[0].path, "Workspace/NewPart")
+        self.assertEqual(deltas[0].seq, 5)
+
+    def test_detect_modified_properties(self):
+        base = {
+            "Workspace/Building": {
+                "name": "Building",
+                "className": "Part",
+                "properties": {"anchored": False, "transparency": 0.0},
+            }
+        }
+        curr = {
+            "Workspace/Building": {
+                "name": "Building",
+                "className": "Part",
+                "properties": {"anchored": True, "transparency": 0.5},
+            }
+        }
+        deltas = compute_scene_diff(base, curr, client_id="user_1")
+        self.assertEqual(len(deltas), 2)
+        prop_names = {d.property_name for d in deltas}
+        self.assertEqual(prop_names, {"anchored", "transparency"})
+
+    def test_detect_deleted_instance(self):
+        base = {
+            "Workspace/Part1": {"name": "Part1", "className": "Part"},
+            "Workspace/Part2": {"name": "Part2", "className": "Part"},
+        }
+        curr = {
+            "Workspace/Part1": {"name": "Part1", "className": "Part"},
+        }
+        deltas = compute_scene_diff(base, curr)
+        self.assertEqual(len(deltas), 1)
+        self.assertEqual(deltas[0].action, "delete")
+        self.assertEqual(deltas[0].path, "Workspace/Part2")
+
+
+
 
 if __name__ == "__main__":
     unittest.main()

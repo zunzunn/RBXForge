@@ -212,6 +212,12 @@ def flatten_scene_nodes(nodes: Any) -> Dict[str, Dict[str, Any]]:
         if "tree" in nodes and isinstance(nodes["tree"], list):
             for root in nodes["tree"]:
                 recurse(root)
+        elif all(isinstance(v, dict) for v in nodes.values()) and not any(k in ("name", "className", "class") for k in nodes.keys()):
+            for p, n in nodes.items():
+                node_copy = dict(n)
+                if "path" not in node_copy:
+                    node_copy["path"] = p
+                recurse(node_copy)
         else:
             recurse(nodes)
     elif isinstance(nodes, list):

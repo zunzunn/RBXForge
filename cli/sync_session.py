@@ -108,3 +108,46 @@ class LockManager:
     def list_locks(self) -> List[Dict[str, Any]]:
         self.prune_expired()
         return [lock.to_dict() for lock in self._locks.values()]
+
+
+class VectorClock:
+    """Tracks causality and sequence ordering across multiple collaboration clients."""
+
+    def __init__(self, clock_dict: Optional[Dict[str, int]] = None):
+        self._clock: Dict[str, int] = dict(clock_dict or {})
+
+    def get(self, client_id: str) -> int:
+        return self._clock.get(client_id, 0)
+
+    def increment(self, client_id: str) -> int:
+        seq = self._clock.get(client_id, 0) + 1
+        self._clock[client_id] = seq
+        return seq
+
+    def update(self, other: Any) -> None:
+        other_dict = other.to_dict() if isinstance(other, VectorClock) else dict(other or {})
+        for k, v in other_dict.items():
+            current = self._clock.get(k, 0)
+            if v > current:
+                self._clock[k] = v
+
+    def dominates(self, other: "VectorClock") -> bool:
+        """Return True if self dominates other (self >= other everywhere and > somewhere)."""
+        greater = False
+        all_keys = set(self._clock.keys()) | set(other._clock.keys())
+        for k in all_keys:
+            v_self = self._clock.get(k, 0)
+            v_other = other._clock.get(k, 0)
+            if v_self < v_other:
+                return False
+            if v_self > v_other:
+                greater = True
+        return greater
+
+    def is_concurrent(self, other: "VectorClock") -> bool:
+        """Return True if neither clock dominates the other."""
+        return not self.dominates(other) and not other.dominates(self) and self._clock != other._clock
+
+    def to_dict(self) -> Dict[str, int]:
+        return dict(self._clock)
+

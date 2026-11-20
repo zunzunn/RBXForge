@@ -151,3 +151,129 @@ class VectorClock:
     def to_dict(self) -> Dict[str, int]:
         return dict(self._clock)
 
+
+class ChangeDelta:
+    """Represents a discrete mutation delta between scene states."""
+
+    def __init__(
+        self,
+        action: str,
+        path: str,
+        property_name: Optional[str] = None,
+        old_value: Any = None,
+        new_value: Any = None,
+        client_id: str = "local",
+        seq: int = 1,
+    ):
+        self.action = str(action)
+        self.path = str(path)
+        self.property_name = property_name
+        self.old_value = old_value
+        self.new_value = new_value
+        self.client_id = str(client_id)
+        self.seq = int(seq)
+
+    def to_dict(self) -> Dict[str, Any]:
+        d: Dict[str, Any] = {
+            "action": self.action,
+            "path": self.path,
+            "client_id": self.client_id,
+            "seq": self.seq,
+        }
+        if self.property_name is not None:
+            d["property"] = self.property_name
+            d["old_value"] = self.old_value
+            d["new_value"] = self.new_value
+        elif self.action == "create":
+            d["instance"] = self.new_value
+        elif self.action == "delete":
+            d["instance"] = self.old_value
+        return d
+
+
+def flatten_scene_nodes(nodes: Any) -> Dict[str, Dict[str, Any]]:
+    """Convert nested or list node hierarchy into a path-indexed dictionary."""
+    result: Dict[str, Dict[str, Any]] = {}
+
+    def recurse(node: Any, parent_path: str = ""):
+        if not isinstance(node, dict):
+            return
+        name = str(node.get("name") or "Instance")
+        path = str(node.get("path") or (f"{parent_path}/{name}" if parent_path else name))
+        clean_node = dict(node)
+        clean_node["path"] = path
+        result[path] = clean_node
+        children = node.get("children") or []
+        if isinstance(children, list):
+            for c in children:
+                recurse(c, path)
+
+    if isinstance(nodes, dict):
+        if "tree" in nodes and isinstance(nodes["tree"], list):
+            for root in nodes["tree"]:
+                recurse(root)
+        else:
+            recurse(nodes)
+    elif isinstance(nodes, list):
+        for item in nodes:
+            recurse(item)
+
+    return result
+
+
+def compute_scene_diff(
+    base_nodes: Any,
+    current_nodes: Any,
+    client_id: str = "local",
+    seq: int = 1,
+) -> List[ChangeDelta]:
+    """Calculate the list of ChangeDeltas between base and current scene snapshots."""
+    base_map = flatten_scene_nodes(base_nodes)
+    curr_map = flatten_scene_nodes(current_nodes)
+
+    deltas: List[ChangeDelta] = []
+
+    # 1. New instances (in curr but not in base)
+    for path, curr_inst in curr_map.items():
+        if path not in base_map:
+            deltas.append(ChangeDelta(
+                action="create",
+                path=path,
+                new_value=curr_inst,
+                client_id=client_id,
+                seq=seq,
+            ))
+        else:
+            # 2. Modified instances
+            base_inst = base_map[path]
+            base_props = base_inst.get("properties") or {}
+            curr_props = curr_inst.get("properties") or {}
+            all_prop_keys = set(base_props.keys()) | set(curr_props.keys())
+            for pk in sorted(all_prop_keys):
+                old_val = base_props.get(pk)
+                new_val = curr_props.get(pk)
+                if old_val != new_val:
+                    deltas.append(ChangeDelta(
+                        action="update",
+                        path=path,
+                        property_name=pk,
+                        old_value=old_val,
+                        new_value=new_val,
+                        client_id=client_id,
+                        seq=seq,
+                    ))
+
+    # 3. Deleted instances (in base but not in curr)
+    for path, base_inst in base_map.items():
+        if path not in curr_map:
+            deltas.append(ChangeDelta(
+                action="delete",
+                path=path,
+                old_value=base_inst,
+                client_id=client_id,
+                seq=seq,
+            ))
+
+    return deltas
+
+

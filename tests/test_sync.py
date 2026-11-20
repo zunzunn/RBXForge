@@ -73,5 +73,37 @@ class TestOperationalLocking(unittest.TestCase):
         self.assertTrue(mgr.acquire("Workspace/Temporary", owner_id="client_B", current_time=112.0))
 
 
+class TestVectorClock(unittest.TestCase):
+    def test_clock_increment(self):
+        clock = VectorClock()
+        self.assertEqual(clock.get("client_1"), 0)
+        s1 = clock.increment("client_1")
+        self.assertEqual(s1, 1)
+        s2 = clock.increment("client_1")
+        self.assertEqual(s2, 2)
+        clock.increment("client_2")
+        self.assertEqual(clock.to_dict(), {"client_1": 2, "client_2": 1})
+
+    def test_clock_merge_update(self):
+        c1 = VectorClock({"A": 3, "B": 1})
+        c2 = VectorClock({"A": 1, "B": 4, "C": 2})
+        c1.update(c2)
+        self.assertEqual(c1.to_dict(), {"A": 3, "B": 4, "C": 2})
+
+    def test_clock_dominance_and_concurrency(self):
+        c_base = VectorClock({"A": 1, "B": 1})
+        c_dom = VectorClock({"A": 2, "B": 1})
+        self.assertTrue(c_dom.dominates(c_base))
+        self.assertFalse(c_base.dominates(c_dom))
+        self.assertFalse(c_dom.is_concurrent(c_base))
+
+        # Concurrent clocks: A advanced on one, B advanced on the other
+        c_branch1 = VectorClock({"A": 2, "B": 1})
+        c_branch2 = VectorClock({"A": 1, "B": 2})
+        self.assertTrue(c_branch1.is_concurrent(c_branch2))
+        self.assertFalse(c_branch1.dominates(c_branch2))
+
+
+
 if __name__ == "__main__":
     unittest.main()

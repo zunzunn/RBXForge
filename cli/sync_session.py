@@ -350,4 +350,59 @@ def resolve_collisions(
     return resolved
 
 
+class SyncSession:
+    """Coordinates collaboration sessions, change diffs, locks, and vector sequence updates."""
+
+    def __init__(self, client_id: str = "agent-1", default_ttl: float = 30.0):
+        self.client_id = str(client_id)
+        self.lock_manager = LockManager(default_ttl=default_ttl)
+        self.clock = VectorClock()
+        self.last_snapshot: Dict[str, Dict[str, Any]] = {}
+
+    def set_snapshot(self, snapshot: Any) -> None:
+        self.last_snapshot = flatten_scene_nodes(snapshot)
+
+    def sync(
+        self,
+        current_snapshot: Any,
+        remote_deltas_raw: Optional[List[Dict[str, Any]]] = None,
+        conflict_strategy: str = "last_write_wins",
+    ) -> Dict[str, Any]:
+        """Perform a synchronization cycle against the latest scene snapshot."""
+        seq = self.clock.increment(self.client_id)
+        local_deltas = compute_scene_diff(self.last_snapshot, current_snapshot, client_id=self.client_id, seq=seq)
+
+        remote_deltas: List[ChangeDelta] = []
+        if remote_deltas_raw:
+            for rd in remote_deltas_raw:
+                remote_deltas.append(ChangeDelta(
+                    action=rd.get("action", "update"),
+                    path=rd.get("path", ""),
+                    property_name=rd.get("property"),
+                    old_value=rd.get("old_value"),
+                    new_value=rd.get("new_value", rd.get("instance")),
+                    client_id=rd.get("client_id", "remote"),
+                    seq=int(rd.get("seq", 1)),
+                ))
+
+        collisions = detect_collisions(local_deltas, remote_deltas)
+        winning_deltas = resolve_collisions(collisions, strategy=conflict_strategy)
+
+        # Update last snapshot to current
+        self.last_snapshot = flatten_scene_nodes(current_snapshot)
+
+        return {
+            "ok": True,
+            "client_id": self.client_id,
+            "seq": seq,
+            "local_deltas_count": len(local_deltas),
+            "remote_deltas_count": len(remote_deltas),
+            "collisions_count": len(collisions),
+            "local_deltas": [ld.to_dict() for ld in local_deltas],
+            "resolved_deltas": [wd.to_dict() for wd in winning_deltas],
+            "clock": self.clock.to_dict(),
+        }
+
+
+
 

@@ -1771,6 +1771,103 @@ def import_package_tool():
     )
 
 
+SYNC_SESSION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "client_id": {"type": "string", "min_length": 1, "default": "agent-1"},
+        "target_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "lock_action": {"type": "string", "enum": ["acquire", "release", "none"], "default": "none"},
+        "conflict_strategy": {
+            "type": "string",
+            "enum": ["last_write_wins", "local_wins", "remote_wins"],
+            "default": "last_write_wins",
+        },
+        "remote_deltas": {"type": "array"},
+    },
+}
+
+
+def sync_session_tool():
+    """Build the sync_session tool (Phase 11B).
+
+    Synchronizes scene state, enforces operational locks, and resolves
+    concurrent mutations across clients and autonomous agents.
+    """
+    try:
+        import cli.sync_session as sync_mod
+    except ImportError:
+        import sync_session as sync_mod
+
+    def run(rbx, params, timeout):
+        client_id = (params or {}).get("client_id", "agent-1")
+        target_path = (params or {}).get("target_path", "Workspace")
+        lock_action = (params or {}).get("lock_action", "none")
+        conflict_strategy = (params or {}).get("conflict_strategy", "last_write_wins")
+        remote_deltas = (params or {}).get("remote_deltas") or []
+
+        sess = getattr(rbx, "_sync_session", None)
+        if sess is None:
+            sess = sync_mod.SyncSession(client_id=client_id)
+            setattr(rbx, "_sync_session", sess)
+
+        if lock_action == "acquire":
+            if not sess.lock_manager.acquire(target_path, owner_id=client_id):
+                rbx.log("sync_session lock rejection: target {0!r} is held by another peer".format(target_path))
+                return {
+                    "ok": False,
+                    "error": {"code": "lock_failed", "message": "Target path is locked by another peer."},
+                }
+        elif lock_action == "release":
+            sess.lock_manager.release(target_path, owner_id=client_id)
+
+        response = rbx.send_request("sync_session", {
+            "target_path": target_path,
+            "client_id": client_id,
+            "lock_action": lock_action,
+            "remote_deltas": remote_deltas,
+        }, timeout=timeout)
+
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            snapshot = result.get("snapshot") or result.get("tree") or []
+            sync_result = sess.sync(
+                snapshot,
+                remote_deltas_raw=remote_deltas,
+                conflict_strategy=conflict_strategy,
+            )
+            rbx.log(
+                "sync_session OK: {0} local deltas, {1} collisions (seq={2})".format(
+                    sync_result["local_deltas_count"],
+                    sync_result["collisions_count"],
+                    sync_result["seq"],
+                )
+            )
+            return {
+                "ok": True,
+                "target_path": target_path,
+                "client_id": client_id,
+                "seq": sync_result["seq"],
+                "local_deltas_count": sync_result["local_deltas_count"],
+                "collisions_count": sync_result["collisions_count"],
+                "clock": sync_result["clock"],
+                "locks": sess.lock_manager.list_locks(),
+            }
+
+        error = (response or {}).get("error") or {}
+        rbx.log("sync_session FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "sync_session",
+        "Synchronize scene state, enforce operational locks, and detect concurrent mutations.",
+        SYNC_SESSION_SCHEMA,
+        run,
+    )
+
+
+
 
 
 # Single source of truth for the modify_instance team_color enum (Phase 6B).

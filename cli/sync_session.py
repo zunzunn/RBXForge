@@ -97,10 +97,10 @@ class LockManager:
         existing = self._locks.get(norm_path)
         return existing is not None and not existing.is_expired(current_time)
 
-    def get_lock(self, target_path: str) -> Optional[OperationalLock]:
+    def get_lock(self, target_path: str, current_time: Optional[float] = None) -> Optional[OperationalLock]:
         norm_path = target_path.strip()
         lock = self._locks.get(norm_path)
-        if lock and lock.is_expired():
+        if lock and lock.is_expired(current_time):
             del self._locks[norm_path]
             return None
         return lock

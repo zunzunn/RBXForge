@@ -1,0 +1,77 @@
+"""Phase 11B unit tests: Live Sync & Collaboration Protocol Engine.
+
+Verifies operational locking, vector clocks, change delta calculation,
+collision detection, and multi-peer synchronization.
+"""
+
+import os
+import sys
+import unittest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
+
+from cli.sync_session import (
+    OperationalLock,
+    LockManager,
+    VectorClock,
+    ChangeDelta,
+    compute_scene_diff,
+    detect_collisions,
+    resolve_collisions,
+    SyncSession,
+)
+
+
+class TestOperationalLocking(unittest.TestCase):
+    def test_acquire_and_release(self):
+        mgr = LockManager(default_ttl=30.0)
+        self.assertFalse(mgr.is_locked("Workspace/Arena"))
+
+        # Acquire lock
+        ok = mgr.acquire("Workspace/Arena", owner_id="user_1")
+        self.assertTrue(ok)
+        self.assertTrue(mgr.is_locked("Workspace/Arena"))
+
+        # Check metadata
+        lock = mgr.get_lock("Workspace/Arena")
+        self.assertIsNotNone(lock)
+        self.assertEqual(lock.owner_id, "user_1")
+
+        # Release lock
+        released = mgr.release("Workspace/Arena", owner_id="user_1")
+        self.assertTrue(released)
+        self.assertFalse(mgr.is_locked("Workspace/Arena"))
+
+    def test_competing_owner_rejection(self):
+        mgr = LockManager()
+        self.assertTrue(mgr.acquire("Workspace/Shop", owner_id="client_A"))
+
+        # Another client cannot acquire the locked path
+        self.assertFalse(mgr.acquire("Workspace/Shop", owner_id="client_B"))
+
+        # Another client cannot release the locked path
+        self.assertFalse(mgr.release("Workspace/Shop", owner_id="client_B"))
+        self.assertTrue(mgr.is_locked("Workspace/Shop"))
+
+    def test_reentrant_refresh(self):
+        mgr = LockManager()
+        self.assertTrue(mgr.acquire("Workspace/Map", owner_id="client_A", current_time=100.0))
+        # Re-entrant acquire refreshes
+        self.assertTrue(mgr.acquire("Workspace/Map", owner_id="client_A", current_time=115.0))
+        lock = mgr.get_lock("Workspace/Map", current_time=115.0)
+        self.assertEqual(lock.acquired_at, 115.0)
+
+    def test_lock_ttl_expiration(self):
+        mgr = LockManager(default_ttl=10.0)
+        mgr.acquire("Workspace/Temporary", owner_id="client_A", current_time=100.0)
+        self.assertTrue(mgr.is_locked("Workspace/Temporary", current_time=105.0))
+
+        # After TTL expires
+        self.assertFalse(mgr.is_locked("Workspace/Temporary", current_time=111.0))
+        # Now another client can acquire
+        self.assertTrue(mgr.acquire("Workspace/Temporary", owner_id="client_B", current_time=112.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

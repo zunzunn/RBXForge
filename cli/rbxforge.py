@@ -3059,6 +3059,7 @@ PLAN_ALLOWED_TOOLS = frozenset({
     "repair_scene",
     "export_package",
     "import_package",
+    "sync_session",
     "inspect_instance",
     "find_instances",
     "inspect_hierarchy",
@@ -3316,6 +3317,7 @@ def default_registry():
     registry.register(repair_scene_tool())
     registry.register(export_package_tool())
     registry.register(import_package_tool())
+    registry.register(sync_session_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())
@@ -4102,6 +4104,10 @@ class RBXForge:
     def import_package(self, params=None, timeout=10.0):
         """Import place package manifest via the registered import_package tool."""
         return self.execute_tool("import_package", params or {}, timeout)
+
+    def sync_session(self, params=None, timeout=10.0):
+        """Synchronize collaborative session state via the registered sync_session tool."""
+        return self.execute_tool("sync_session", params or {}, timeout)
 
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.

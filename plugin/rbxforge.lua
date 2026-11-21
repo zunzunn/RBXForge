@@ -2396,10 +2396,30 @@ local function handleImportPackage(id, params)
 	})
 end
 
+local activeStudioLocks = {}
+
 local function handleSyncSession(id, params)
 	params = params or {}
 	local targetPath = params.target_path or "Workspace"
 	local clientId = params.client_id or "agent-1"
+	local lockAction = params.lock_action or "none"
+
+	if lockAction == "acquire" then
+		local existing = activeStudioLocks[targetPath]
+		if existing and existing.owner ~= clientId then
+			return sendResponse(id, false, {
+				code = "lock_failed",
+				message = string.format("Path '%s' is already locked by '%s'", targetPath, existing.owner),
+			})
+		end
+		activeStudioLocks[targetPath] = { owner = clientId, time = os.time() }
+	elseif lockAction == "release" then
+		local existing = activeStudioLocks[targetPath]
+		if existing and existing.owner == clientId then
+			activeStudioLocks[targetPath] = nil
+		end
+	end
+
 	local segments = splitPathSegments(targetPath)
 	local root = resolveInstance(segments)
 	if not root then

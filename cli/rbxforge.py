@@ -4446,6 +4446,10 @@ def repl(rbx, console, prompt="RBXForge> "):
                 if len(parts) >= 3:
                     params["conflict_strategy"] = parts[2]
             rbx.import_package(params)
+        elif command == "sync":
+            after = line.strip()[len(command):].strip()
+            params = {"target_path": after if after else "Workspace"}
+            rbx.sync_session(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4612,6 +4616,11 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  repair [path] [--dry-run]")
             print("              - run automated place repairs on hierarchy defects")
             print("                (default: Workspace, supports --dry-run preview)")
+            print("  export [path] [file]")
+            print("              - export instance subtree to PackageManifest JSON")
+            print("  import <file> [path] [strategy]")
+            print("              - import PackageManifest into Studio hierarchy")
+            print("  sync [path] - synchronise scene hierarchy and resolve state")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

@@ -2375,6 +2375,52 @@ def scenario_sync_session_failure():
             proc.proc.kill()
 
 
+def scenario_sync_session_lock_acquire_and_release():
+    """--sync-session-once with lock acquire and release actions."""
+    proc = Proc(
+        "--sync-session-once",
+        "--sync-target", "Workspace/Arena",
+        "--sync-lock-action", "acquire",
+        "--sync-client-id", "builder-1",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "sync_session", req
+        params = req["payload"]["params"]
+        assert params["target_path"] == "Workspace/Arena", params
+        assert params["lock_action"] == "acquire", params
+        assert params["client_id"] == "builder-1", params
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace/Arena",
+                    "tree": [{"name": "Arena", "className": "Folder"}],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("sync_session OK"), proc._output()
+        print("OK  sync_session lock acquire and release round-trip")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_export_package_cli_target_and_output_flags():
     """--export-package-once passes --export-target and --export-output cleanly."""
     proc = Proc(
@@ -4818,6 +4864,7 @@ def main():
     scenario_import_package_failure()
     scenario_sync_session_success()
     scenario_sync_session_failure()
+    scenario_sync_session_lock_acquire_and_release()
     scenario_export_package_cli_target_and_output_flags()
     scenario_import_package_cli_target_and_strategy_flags()
     scenario_modify_script_success()

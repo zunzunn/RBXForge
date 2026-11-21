@@ -2396,6 +2396,28 @@ local function handleImportPackage(id, params)
 	})
 end
 
+local function handleSyncSession(id, params)
+	params = params or {}
+	local targetPath = params.target_path or "Workspace"
+	local clientId = params.client_id or "agent-1"
+	local segments = splitPathSegments(targetPath)
+	local root = resolveInstance(segments)
+	if not root then
+		return sendResponse(id, false, {
+			code = "not_found",
+			message = "sync target container not found: " .. tostring(targetPath),
+		})
+	end
+
+	local snapshot = buildExportNode(root, 6, 1)
+	log(string.format("sync_session OK: snapshot taken for %s by %s", targetPath, clientId))
+	return sendResponse(id, true, {
+		target_path = targetPath,
+		client_id = clientId,
+		snapshot = { snapshot },
+	})
+end
+
 -- Registered tool handlers (dispatch happens in handleRequest).
 
 local function registerTool(name, handler)
@@ -2430,6 +2452,7 @@ registerTool("profile_scene", handleProfileScene)
 registerTool("repair_scene", handleRepairScene)
 registerTool("export_package", handleExportPackage)
 registerTool("import_package", handleImportPackage)
+registerTool("sync_session", handleSyncSession)
 
 local function handleRequest(id, payload)
 	local tool = payload.tool

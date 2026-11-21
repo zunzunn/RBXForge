@@ -4960,6 +4960,15 @@ def main(argv=None):
         help="target hierarchy path for --sync-session-once (default: Workspace)",
     )
     parser.add_argument(
+        "--sync-lock-action", default=None,
+        choices=["acquire", "release", "none"],
+        help="operational lock action for --sync-session-once (acquire, release, or none)",
+    )
+    parser.add_argument(
+        "--sync-client-id", default=None,
+        help="client identifier for operational locking (default: agent-1)",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -5139,6 +5148,10 @@ def main(argv=None):
             params = {
                 "target_path": args.sync_target or "Workspace",
             }
+            if args.sync_lock_action:
+                params["lock_action"] = args.sync_lock_action
+            if args.sync_client_id:
+                params["client_id"] = args.sync_client_id
             return 0 if rbx.sync_session(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):

@@ -4450,6 +4450,20 @@ def repl(rbx, console, prompt="RBXForge> "):
             after = line.strip()[len(command):].strip()
             params = {"target_path": after if after else "Workspace"}
             rbx.sync_session(params)
+        elif command == "lock":
+            after = line.strip()[len(command):].strip()
+            parts = after.split()
+            if not parts or parts[0] not in ("acquire", "release"):
+                rbx.log("lock: usage 'lock <acquire|release> [path] [client_id]'")
+            else:
+                action = parts[0]
+                target_path = parts[1] if len(parts) > 1 else "Workspace"
+                client_id = parts[2] if len(parts) > 2 else "agent-1"
+                rbx.sync_session({
+                    "target_path": target_path,
+                    "lock_action": action,
+                    "client_id": client_id,
+                })
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4621,6 +4635,8 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  import <file> [path] [strategy]")
             print("              - import PackageManifest into Studio hierarchy")
             print("  sync [path] - synchronise scene hierarchy and resolve state")
+            print("  lock <acquire|release> [path] [client_id]")
+            print("              - acquire or release an operational lock on path")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

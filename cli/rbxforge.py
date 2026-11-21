@@ -4952,6 +4952,14 @@ def main(argv=None):
         help="conflict strategy for --import-package-once (default: rename)",
     )
     parser.add_argument(
+        "--sync-session-once", action="store_true", default=False,
+        help="synchronise scene session state and exit",
+    )
+    parser.add_argument(
+        "--sync-target", default="Workspace",
+        help="target hierarchy path for --sync-session-once (default: Workspace)",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -5125,6 +5133,13 @@ def main(argv=None):
             if args.package_file:
                 params["package_file"] = args.package_file
             return 0 if rbx.import_package(params, timeout=args.request_timeout) else 4
+        if args.sync_session_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = {
+                "target_path": args.sync_target or "Workspace",
+            }
+            return 0 if rbx.sync_session(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

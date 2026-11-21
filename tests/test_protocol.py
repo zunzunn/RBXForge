@@ -2818,6 +2818,46 @@ def scenario_interactive_import_registered():
             proc.proc.kill()
 
 
+def scenario_interactive_sync_registered():
+    """The interactive REPL must recognize the 'sync' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"sync\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute sync_session")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes sync")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_lock_registered():
+    """The interactive REPL must recognize the 'lock' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"lock acquire Workspace.Arena\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute sync_session")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes lock")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_part_registered():
     """The interactive REPL must recognize the 'create_part' command.
 
@@ -4902,6 +4942,8 @@ def main():
     scenario_interactive_repair_registered()
     scenario_interactive_export_registered()
     scenario_interactive_import_registered()
+    scenario_interactive_sync_registered()
+    scenario_interactive_lock_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

@@ -2519,6 +2519,52 @@ def scenario_import_package_cli_target_and_strategy_flags():
             os.remove(pkg_path)
 
 
+def scenario_sync_session_cli_flags():
+    """--sync-session-once passes --sync-target, --sync-lock-action, and --sync-client-id cleanly."""
+    proc = Proc(
+        "--sync-session-once",
+        "--sync-target", "Workspace/Zones",
+        "--sync-lock-action", "release",
+        "--sync-client-id", "agent-custom",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "sync_session", req
+        params = req["payload"]["params"]
+        assert params["target_path"] == "Workspace/Zones", params
+        assert params["lock_action"] == "release", params
+        assert params["client_id"] == "agent-custom", params
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace/Zones",
+                    "tree": [{"name": "ZoneA", "className": "Folder"}],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("sync_session OK"), proc._output()
+        print("OK  --sync-session-once with target, lock-action, and client-id flags passes arguments cleanly")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -4907,6 +4953,7 @@ def main():
     scenario_sync_session_lock_acquire_and_release()
     scenario_export_package_cli_target_and_output_flags()
     scenario_import_package_cli_target_and_strategy_flags()
+    scenario_sync_session_cli_flags()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()

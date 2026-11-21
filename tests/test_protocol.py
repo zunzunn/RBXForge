@@ -2296,6 +2296,85 @@ def scenario_import_package_failure():
             os.remove(pkg_path)
 
 
+def scenario_sync_session_success():
+    """--sync-session-once waits for plugin, sends sync_session request, and exits 0."""
+    proc = Proc("--sync-session-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "sync_session", req
+        assert req["payload"]["params"]["target_path"] == "Workspace", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace",
+                    "tree": [
+                        {
+                            "name": "Baseplate",
+                            "className": "Part",
+                            "properties": {"anchored": True},
+                        }
+                    ],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("sync_session OK"), proc._output()
+        print("OK  sync_session request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_sync_session_failure():
+    """--sync-session-once reports failure response with exit 4."""
+    proc = Proc("--sync-session-once", "--sync-target", "Workspace/Missing", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "sync_session", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {
+                    "code": "not_found",
+                    "message": "target not found: Workspace/Missing",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, rc
+        assert proc.reader.contains("sync_session FAILED"), proc._output()
+        print("OK  sync_session failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_export_package_cli_target_and_output_flags():
     """--export-package-once passes --export-target and --export-output cleanly."""
     proc = Proc(
@@ -4737,6 +4816,8 @@ def main():
     scenario_export_package_failure()
     scenario_import_package_success()
     scenario_import_package_failure()
+    scenario_sync_session_success()
+    scenario_sync_session_failure()
     scenario_export_package_cli_target_and_output_flags()
     scenario_import_package_cli_target_and_strategy_flags()
     scenario_modify_script_success()

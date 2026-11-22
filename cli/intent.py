@@ -1188,6 +1188,49 @@ def decompose_intent(request, scene_summary=None):
             },
         }
 
+    if target in ("sync_session", "sync_lock"):
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under|on|path)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        lock_action = "none"
+        if "lock" in request.lower() or target == "sync_lock":
+            if "release" in request.lower() or "unlock" in request.lower():
+                lock_action = "release"
+            else:
+                lock_action = "acquire"
+        client_id = "agent-1"
+        m_client = re.search(r"(?:client|agent|owner)\s+([A-Za-z0-9_\-]+)", request)
+        if m_client:
+            client_id = m_client.group(1).strip()
+        args = {
+            "target_path": target_path,
+            "lock_action": lock_action,
+            "client_id": client_id,
+        }
+        actions = [
+            {
+                "tool": "sync_session",
+                "arguments": args,
+                "reason": "Synchronize state and manage operational locks for concurrent editing",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "mutate" if lock_action != "none" else "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["session synchronized and locks updated"],
+                "unsupported_capabilities": [],
+                "note": "Ready to synchronize session using sync_session step.",
+            },
+        }
+
     if action == "build" and target and not is_asset_target:
         actions = _build_actions(target, style, reference_item)
         spatial = []

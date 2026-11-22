@@ -1444,6 +1444,35 @@ def scenario_agent_sync_session_action():
     print("OK  agent executes sync_session action cleanly")
 
 
+def scenario_agent_sync_session_lock_conflict():
+    """Phase 11B: agent handles operational lock collision error cleanly."""
+    mod = load_agent_module()
+    sync_call = json.dumps({
+        "tool": "sync_session",
+        "arguments": {
+            "target_path": "Workspace.Arena",
+            "lock_action": "acquire",
+            "client_id": "builder-1",
+        },
+    })
+    provider = SequenceProvider([sync_call])
+    rbx = MultiFakeRBX({
+        "sync_session": {
+            "ok": False,
+            "error": {
+                "code": "lock_failed",
+                "message": "Path 'Workspace.Arena' is already locked by 'builder-2'",
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("lock Workspace.Arena for builder-1")
+    assert result.ok is False, result
+    assert result.tool.name == "sync_session", result
+    assert result.error["code"] == "execution_failed", result
+    print("OK  agent handles operational lock collision error cleanly")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3961,6 +3990,7 @@ def main():
     scenario_agent_export_package_query()
     scenario_agent_export_then_import_package()
     scenario_agent_sync_session_action()
+    scenario_agent_sync_session_lock_conflict()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

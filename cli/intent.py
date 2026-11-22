@@ -319,6 +319,9 @@ def _extract_target(tokens):
     # Then check sync session keywords
     if "sync" in tokens or "synchronize" in tokens or "synchronise" in tokens:
         return "sync_session"
+    # Then check operational lock keywords
+    if "lock" in tokens or "unlock" in tokens or "locking" in tokens:
+        return "sync_lock"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -561,6 +564,10 @@ def classify_intent(request):
 
     if target == "sync_session":
         return {"action": "query", "target": "sync_session", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "sync_lock":
+        return {"action": "mutate", "target": "sync_lock", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an

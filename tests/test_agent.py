@@ -1473,6 +1473,42 @@ def scenario_agent_sync_session_lock_conflict():
     print("OK  agent handles operational lock collision error cleanly")
 
 
+def scenario_agent_inspect_then_sync_session():
+    """Phase 11B: multi-step flow chaining inspect_hierarchy with sync_session reconciliation."""
+    mod = load_agent_module()
+    step1_inspect = json.dumps({
+        "tool": "inspect_hierarchy",
+        "arguments": {"depth": 2},
+    })
+    step2_sync = json.dumps({
+        "tool": "sync_session",
+        "arguments": {"target_path": "Workspace.Arena", "client_id": "agent-1"},
+    })
+    provider = SequenceProvider([step1_inspect, step2_sync])
+    rbx = MultiFakeRBX({
+        "inspect_hierarchy": {
+            "ok": True,
+            "result": {
+                "depth": 2,
+                "tree": [{"name": "Arena", "className": "Folder", "children": []}],
+            },
+        },
+        "sync_session": {
+            "ok": True,
+            "result": {
+                "target_path": "Workspace.Arena",
+                "tree": [{"name": "Arena", "className": "Folder"}],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("inspect the arena and sync session state")
+    assert result.ok is True, result
+    assert result.tool.name == "sync_session", result
+    assert [step["tool"] for step in result.steps] == ["inspect_hierarchy", "sync_session"], result.steps
+    print("OK  agent chains inspect_hierarchy with sync_session cleanly")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3991,6 +4027,7 @@ def main():
     scenario_agent_export_then_import_package()
     scenario_agent_sync_session_action()
     scenario_agent_sync_session_lock_conflict()
+    scenario_agent_inspect_then_sync_session()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

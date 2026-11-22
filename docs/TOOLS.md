@@ -7,7 +7,7 @@
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
 > lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C,
-> export_package and import_package in Phase 11A); the rest is conceptual. The **Phase 4D bounded multi-step
+> export_package and import_package in Phase 11A, and sync_session in Phase 11B); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
@@ -17,8 +17,9 @@
 > `history_redo` for differential transaction tracking and rollback, Phase 10A adds
 > `lint_project` for static project validation, Phase 10B adds `profile_scene` for
 > performance diagnostics and budget verification, Phase 10C adds `repair_scene`
-> for automated, reversible scene defect healing, and Phase 11A adds `export_package`
-> and `import_package` for portable manifest packaging and cross-place sync.
+> for automated, reversible scene defect healing, Phase 11A adds `export_package`
+> and `import_package` for portable manifest packaging and cross-place sync, and
+> Phase 11B adds `sync_session` for real-time operational locking and concurrent state synchronization.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -669,6 +670,25 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `target_container_path` — optional string destination path (default `"Workspace"`).
   - `conflict_strategy` — optional enum (`"rename"`, `"overwrite"`, `"skip"`, default `"rename"`).
 - **CLI & REPL:** REPL command `import [file] [path] [strategy]` and one-shot `--import-package-once [--package-file FILE] [--import-target PATH] [--import-strategy STRATEGY]`.
+
+### sync_session (Phase 11B)
+
+- **Purpose:** Synchronizes scene state, enforces operational locks, and detects concurrent mutations across clients and autonomous agents.
+- **Operational Locks:**
+  - Lock hierarchy paths to prevent concurrent race conditions and collisions.
+  - Granular lock acquisition and release with client identity tracking.
+  - Reentrant locks with automatic lease refreshes.
+- **Concurrency & Delta Resolution:**
+  - Sequence numbers and vector clocks for partial ordering across distributed agents.
+  - Computes differential change deltas across instance trees.
+  - Merge strategies: `last_write_wins` (default), `local_wins`, `remote_wins`.
+- **Inputs:**
+  - `client_id` — optional client identifier string (default `"agent-1"`).
+  - `target_path` — optional target container path (default `"Workspace"`).
+  - `lock_action` — optional enum (`"acquire"`, `"release"`, `"none"`, default `"none"`).
+  - `conflict_strategy` — optional enum (`"last_write_wins"`, `"local_wins"`, `"remote_wins"`, default `"last_write_wins"`).
+  - `remote_deltas` — optional array of remote change delta objects.
+- **CLI & REPL:** REPL commands `sync [path]` and `lock <acquire|release> [path] [client_id]`; one-shot `--sync-session-once [--sync-target PATH] [--sync-lock-action ACTION] [--sync-client-id CLIENT]`.
 
 ## Conceptual Tool List
 

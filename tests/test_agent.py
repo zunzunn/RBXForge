@@ -267,6 +267,7 @@ def scenario_tool_definitions_sent_to_ai():
     assert "repair_scene" in names
     assert "export_package" in names
     assert "import_package" in names
+    assert "sync_session" in names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"

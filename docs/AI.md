@@ -382,6 +382,11 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
 - **Place Packaging & Cross-Place Sync (`export_package` & `import_package`, Phase 11A):**
   - Canonical Subtree Packaging: `export_package` enables the model to inspect and serialize complete instance hierarchies into portable JSON manifests with SHA-256 payload integrity hashing.
   - Deterministic Import Resolution: `import_package` acts as an action tool to reconstruct hierarchies into Studio containers with conflict resolution strategies (`rename`, `overwrite`, `skip`), logging full undo history.
+- **Operational Concurrency & Multi-Agent Lock Sync (`sync_session`, Phase 11B):**
+  - Real-Time Operational Locking: `sync_session` enables the agent to acquire operational locks on hierarchy paths before executing complex modifications, preventing race conditions and collision bugs with active Studio users or concurrent worker agents.
+  - State Synchronization & Vector Clocks: Enforces differential delta reconciliation with sequence tracking and vector clocks for partial ordering across distributed sessions.
+  - Conflict Resolution: Provides automated collision detection with deterministic merge resolution strategies (`last_write_wins`, `local_wins`, `remote_wins`).
+  - Agent Multi-Step Workflows: Autonomous agents can inspect scene state, acquire regional operational locks, apply structural or code modifications, and synchronize deltas cleanly within bounded turn budgets.
 
 ## Failure Handling (Implemented at the provider + agent layers)
 

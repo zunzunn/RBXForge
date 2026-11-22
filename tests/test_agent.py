@@ -1419,6 +1419,31 @@ def scenario_agent_export_then_import_package():
     print("OK  agent chains export_package with import_package across containers")
 
 
+def scenario_agent_sync_session_action():
+    """Phase 11B: agent executes sync_session to synchronize scene state."""
+    mod = load_agent_module()
+    sync_call = json.dumps({
+        "tool": "sync_session",
+        "arguments": {"target_path": "Workspace.Arena", "client_id": "agent-1"},
+    })
+    provider = SequenceProvider([sync_call])
+    rbx = MultiFakeRBX({
+        "sync_session": {
+            "ok": True,
+            "result": {
+                "target_path": "Workspace.Arena",
+                "tree": [{"name": "Arena", "className": "Folder"}],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("synchronize Workspace.Arena")
+    assert result.ok is True, result
+    assert result.tool.name == "sync_session", result
+    assert [step["tool"] for step in result.steps] == ["sync_session"], result.steps
+    print("OK  agent executes sync_session action cleanly")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -3935,6 +3960,7 @@ def main():
     scenario_agent_lint_then_repair_scene()
     scenario_agent_export_package_query()
     scenario_agent_export_then_import_package()
+    scenario_agent_sync_session_action()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

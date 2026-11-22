@@ -473,6 +473,33 @@ def scenario_import_package_intent():
     print("OK  import package intent decomposes into import_package step")
 
 
+def scenario_sync_session_intent():
+    """Sync session requests decompose into sync_session actions."""
+    output = intent.decompose_intent("sync state under Workspace/ZoneA", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "sync_session", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/ZoneA", actions
+    assert actions[0]["arguments"]["lock_action"] == "none", actions
+    print("OK  sync session intent decomposes into sync_session step")
+
+
+def scenario_sync_lock_intent():
+    """Lock requests decompose into sync_session actions with lock_action."""
+    output = intent.decompose_intent("lock Workspace/ZoneB for client builder-2", {})
+    res = output["result"]
+    assert res["action"] == "mutate", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "sync_session", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/ZoneB", actions
+    assert actions[0]["arguments"]["lock_action"] == "acquire", actions
+    assert actions[0]["arguments"]["client_id"] == "builder-2", actions
+    print("OK  lock intent decomposes into sync_session lock acquire step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -495,6 +522,8 @@ def main():
     scenario_repair_scene_preview_intent()
     scenario_export_package_intent()
     scenario_import_package_intent()
+    scenario_sync_session_intent()
+    scenario_sync_lock_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

@@ -1190,9 +1190,15 @@ def decompose_intent(request, scene_summary=None):
 
     if target in ("sync_session", "sync_lock"):
         target_path = "Workspace"
-        m = re.search(r"(?:in|at|for|under|on|path)\s+([A-Za-z0-9_/.]+)", request)
-        if m:
-            target_path = m.group(1).strip()
+        m_path = re.search(r"(Workspace[A-Za-z0-9_/.]*)", request)
+        if m_path:
+            target_path = m_path.group(1).strip()
+        else:
+            m = re.search(r"(?:under|in|at|on|path|lock|unlock)\s+([A-Za-z0-9_/.]+)", request, re.IGNORECASE)
+            if m:
+                candidate = m.group(1).strip()
+                if candidate.lower() not in ("state", "scene", "session"):
+                    target_path = candidate
         lock_action = "none"
         if "lock" in request.lower() or target == "sync_lock":
             if "release" in request.lower() or "unlock" in request.lower():

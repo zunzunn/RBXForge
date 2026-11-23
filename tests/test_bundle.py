@@ -104,5 +104,44 @@ class TestBundleMetadataAndSerialization(unittest.TestCase):
                 os.remove(tmp_path)
 
 
+class TestBundleDeduplication(unittest.TestCase):
+    """Phase 12A: Test content-addressable deduplication and reference remapping."""
+
+    def test_deduplicate_identical_items(self):
+        bundle = bp.AssetBundle(bp.BundleMetadata("DedupeTest"))
+        bundle.add_item("Tree", "Model", {"scale": 1.0}, item_id="tree_1")
+        bundle.add_item("Tree", "Model", {"scale": 1.0}, item_id="tree_2")
+        bundle.add_item("Tree", "Model", {"scale": 1.0}, item_id="tree_3")
+
+        self.assertEqual(len(bundle.items), 3)
+        removed = bundle.deduplicate_items()
+        self.assertEqual(removed, 2)
+        self.assertEqual(len(bundle.items), 1)
+        self.assertIn("tree_1", bundle.items)
+
+    def test_deduplication_remaps_dependencies(self):
+        bundle = bp.AssetBundle(bp.BundleMetadata("DepRemap"))
+        bundle.add_item("Stone", "Part", {"material": "Slate"}, item_id="stone_1")
+        bundle.add_item("Stone", "Part", {"material": "Slate"}, item_id="stone_2")
+        # Structure depending on stone_2 should be remapped to stone_1
+        bundle.add_item("Monument", "Model", {}, dependencies=["stone_2"], item_id="monument_1")
+
+        removed = bundle.deduplicate_items()
+        self.assertEqual(removed, 1)
+        self.assertEqual(len(bundle.items), 2)
+        self.assertIn("stone_1", bundle.items)
+        self.assertNotIn("stone_2", bundle.items)
+        self.assertEqual(bundle.items["monument_1"].dependencies, ["stone_1"])
+
+    def test_distinct_items_preserved(self):
+        bundle = bp.AssetBundle(bp.BundleMetadata("DistinctTest"))
+        bundle.add_item("House", "Model", {"color": "red"}, item_id="house_red")
+        bundle.add_item("House", "Model", {"color": "blue"}, item_id="house_blue")
+
+        removed = bundle.deduplicate_items()
+        self.assertEqual(removed, 0)
+        self.assertEqual(len(bundle.items), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

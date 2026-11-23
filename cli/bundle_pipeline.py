@@ -198,6 +198,13 @@ class AssetBundle:
         graph = self.build_dependency_graph()
         return graph.topological_sort()
 
+    def resolve_safe_deployment_order(self) -> Tuple[List[str], List[Tuple[str, str]]]:
+        """Returns deployment order, breaking any cycles gracefully."""
+        graph = self.build_dependency_graph()
+        severed = graph.break_cycles()
+        order = graph.topological_sort()
+        return order, severed
+
 
 class DependencyGraph:
     """Directed acyclic dependency graph with topological sorting and cycle detection."""
@@ -256,3 +263,45 @@ class DependencyGraph:
             return False
         except ValueError:
             return True
+
+    def detect_cycles(self) -> List[List[str]]:
+        """Finds directed cycles using depth-first search."""
+        visited: Dict[str, int] = {}  # 0: unvisited, 1: visiting, 2: visited
+        cycles: List[List[str]] = []
+        path: List[str] = []
+
+        def dfs(node: str):
+            visited[node] = 1
+            path.append(node)
+            for neighbor in sorted(self.adj.get(node, [])):
+                if visited.get(neighbor, 0) == 1:
+                    idx = path.index(neighbor)
+                    cycles.append(path[idx:] + [neighbor])
+                elif visited.get(neighbor, 0) == 0:
+                    dfs(neighbor)
+            path.pop()
+            visited[node] = 2
+
+        for n in sorted(self.nodes):
+            if visited.get(n, 0) == 0:
+                dfs(n)
+
+        return cycles
+
+    def break_cycles(self) -> List[Tuple[str, str]]:
+        """Identifies and breaks back-edges to eliminate cycles.
+
+        Returns list of severed (dependency, dependent) tuples.
+        """
+        severed: List[Tuple[str, str]] = []
+        cycles = self.detect_cycles()
+        while cycles:
+            cycle = cycles[0]
+            # Sever the last edge in the first cycle: cycle[-2] -> cycle[-1]
+            u, v = cycle[-2], cycle[-1]
+            if v in self.adj.get(u, set()):
+                self.adj[u].remove(v)
+                self.in_degree[v] = max(0, self.in_degree.get(v, 1) - 1)
+                severed.append((u, v))
+            cycles = self.detect_cycles()
+        return severed

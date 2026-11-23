@@ -1,0 +1,151 @@
+"""Asset Bundle Pipeline Engine for RBXForge (Phase 12A).
+
+Provides multi-asset packaging, dependency graph resolution, content-addressable
+deduplication, and portable bundle validation for Roblox place assets and models.
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+
+class BundleMetadata:
+    """Metadata describing an asset bundle."""
+
+    def __init__(
+        self,
+        name: str,
+        version: str = "1.0.0",
+        author: str = "RBXForge",
+        description: str = "",
+        tags: Optional[List[str]] = None,
+        created_at: Optional[float] = None,
+    ):
+        self.name = str(name)
+        self.version = str(version)
+        self.author = str(author)
+        self.description = str(description)
+        self.tags = list(tags) if tags is not None else []
+        self.created_at = float(created_at) if created_at is not None else time.time()
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "version": self.version,
+            "author": self.author,
+            "description": self.description,
+            "tags": list(self.tags),
+            "created_at": self.created_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> BundleMetadata:
+        return cls(
+            name=data.get("name", "Bundle"),
+            version=data.get("version", "1.0.0"),
+            author=data.get("author", "RBXForge"),
+            description=data.get("description", ""),
+            tags=data.get("tags", []),
+            created_at=data.get("created_at"),
+        )
+
+
+class BundleItem:
+    """A discrete asset or instance within a bundle."""
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        class_name: str,
+        properties: Optional[Dict[str, Any]] = None,
+        dependencies: Optional[List[str]] = None,
+        source: Optional[str] = None,
+        content_hash: Optional[str] = None,
+    ):
+        self.item_id = str(item_id)
+        self.name = str(name)
+        self.class_name = str(class_name)
+        self.properties = dict(properties) if properties is not None else {}
+        self.dependencies = list(dependencies) if dependencies is not None else []
+        self.source = source
+        self.content_hash = content_hash or self.compute_hash()
+
+    def compute_hash(self) -> str:
+        """Computes a deterministic content hash for deduplication."""
+        hasher = hashlib.sha256()
+        hasher.update(self.name.encode("utf-8"))
+        hasher.update(b":")
+        hasher.update(self.class_name.encode("utf-8"))
+        hasher.update(b":")
+        props_str = json.dumps(self.properties, sort_keys=True, separators=(",", ":"))
+        hasher.update(props_str.encode("utf-8"))
+        if self.source:
+            hasher.update(b":source:")
+            hasher.update(self.source.encode("utf-8"))
+        return hasher.hexdigest()[:16]
+
+    def to_dict(self) -> Dict[str, Any]:
+        d: Dict[str, Any] = {
+            "item_id": self.item_id,
+            "name": self.name,
+            "className": self.class_name,
+            "properties": dict(self.properties),
+            "dependencies": list(self.dependencies),
+            "content_hash": self.content_hash,
+        }
+        if self.source is not None:
+            d["source"] = self.source
+        return d
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> BundleItem:
+        return cls(
+            item_id=data.get("item_id", ""),
+            name=data.get("name", "Item"),
+            class_name=data.get("className", "Part"),
+            properties=data.get("properties", {}),
+            dependencies=data.get("dependencies", []),
+            source=data.get("source"),
+            content_hash=data.get("content_hash"),
+        )
+
+
+class AssetBundle:
+    """Multi-asset bundle container with dependency resolution and deduplication."""
+
+    def __init__(
+        self,
+        metadata: Optional[BundleMetadata] = None,
+        items: Optional[List[BundleItem]] = None,
+    ):
+        self.metadata = metadata or BundleMetadata("DefaultBundle")
+        self.items: Dict[str, BundleItem] = {}
+        if items:
+            for item in items:
+                self.items[item.item_id] = item
+
+    def add_item(
+        self,
+        name: str,
+        class_name: str,
+        properties: Optional[Dict[str, Any]] = None,
+        dependencies: Optional[List[str]] = None,
+        source: Optional[str] = None,
+        item_id: Optional[str] = None,
+    ) -> BundleItem:
+        cid = item_id or f"item_{len(self.items) + 1}"
+        item = BundleItem(
+            item_id=cid,
+            name=name,
+            class_name=class_name,
+            properties=properties,
+            dependencies=dependencies,
+            source=source,
+        )
+        self.items[cid] = item
+        return item

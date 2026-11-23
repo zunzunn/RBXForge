@@ -1867,6 +1867,90 @@ def sync_session_tool():
     )
 
 
+BUNDLE_ASSETS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "name": {"type": "string", "min_length": 1, "default": "AssetBundle"},
+        "version": {"type": "string", "default": "1.0.0"},
+        "output_file": {"type": "string"},
+        "deduplicate": {"type": "boolean", "default": True},
+    },
+}
+
+
+def bundle_assets_tool():
+    """Build the bundle_assets tool (Phase 12A).
+
+    Packages multi-model scene hierarchies into deduplicated, dependency-ordered
+    asset bundles with content hashing and integrity validation.
+    """
+    try:
+        import cli.bundle_pipeline as bp
+    except ImportError:
+        try:
+            import bundle_pipeline as bp
+        except ImportError:
+            import sys, os
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import bundle_pipeline as bp
+
+    def run(rbx, params, timeout):
+        target_path = (params or {}).get("target_path", "Workspace")
+        name = (params or {}).get("name", "AssetBundle")
+        version = (params or {}).get("version", "1.0.0")
+        output_file = (params or {}).get("output_file")
+        deduplicate = (params or {}).get("deduplicate", True)
+
+        response = rbx.send_request("export_package", {"target_path": target_path}, timeout=timeout)
+        if response and response.get("ok"):
+            result = response.get("result") or {}
+            tree = result.get("tree") or []
+            bundle = bp.AssetBundle(bp.BundleMetadata(name=name, version=version))
+            for idx, root in enumerate(tree):
+                bundle.add_item(
+                    name=root.get("name", f"Item_{idx}"),
+                    class_name=root.get("className", "Model"),
+                    properties=root.get("properties", {}),
+                    item_id=f"item_{idx + 1}",
+                )
+            dedup_count = bundle.deduplicate_items() if deduplicate else 0
+            order, severed = bundle.resolve_safe_deployment_order()
+            integrity_hash = bundle.compute_bundle_hash()
+            if output_file:
+                try:
+                    bundle.export_file(output_file)
+                except Exception as ex:
+                    rbx.log(f"bundle_assets export error: {ex}")
+            rbx.log(
+                f"bundle_assets OK: {len(bundle.items)} items ({dedup_count} deduplicated), hash={integrity_hash[:8]}"
+            )
+            return {
+                "ok": True,
+                "name": name,
+                "version": version,
+                "target_path": target_path,
+                "item_count": len(bundle.items),
+                "deduplicated_count": dedup_count,
+                "deployment_order": order,
+                "integrity_hash": integrity_hash,
+                "output_file": output_file,
+            }
+
+        error = (response or {}).get("error") or {}
+        rbx.log("bundle_assets FAILED: [{0}] {1}".format(
+            error.get("code"), error.get("message")
+        ))
+        return False
+
+    return Tool(
+        "bundle_assets",
+        "Package scene hierarchies into deduplicated, dependency-ordered asset bundles.",
+        BUNDLE_ASSETS_SCHEMA,
+        run,
+    )
+
+
 
 
 
@@ -4108,6 +4192,10 @@ class RBXForge:
     def sync_session(self, params=None, timeout=10.0):
         """Synchronize collaborative session state via the registered sync_session tool."""
         return self.execute_tool("sync_session", params or {}, timeout)
+
+    def bundle_assets(self, params=None, timeout=10.0):
+        """Package scene assets into bundles via the registered bundle_assets tool."""
+        return self.execute_tool("bundle_assets", params or {}, timeout)
 
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.

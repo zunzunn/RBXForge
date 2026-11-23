@@ -143,5 +143,43 @@ class TestBundleDeduplication(unittest.TestCase):
         self.assertEqual(len(bundle.items), 2)
 
 
+class TestDependencyGraphResolution(unittest.TestCase):
+    """Phase 12A: Test topological dependency resolution and deployment ordering."""
+
+    def test_linear_dependency_chain(self):
+        graph = bp.DependencyGraph()
+        graph.add_node("root")
+        graph.add_node("stem", ["root"])
+        graph.add_node("leaf", ["stem"])
+
+        order = graph.topological_sort()
+        self.assertEqual(order, ["root", "stem", "leaf"])
+
+    def test_diamond_dependency_graph(self):
+        # A depends on nothing; B and C depend on A; D depends on B and C
+        graph = bp.DependencyGraph()
+        graph.add_node("node_a")
+        graph.add_node("node_b", ["node_a"])
+        graph.add_node("node_c", ["node_a"])
+        graph.add_node("node_d", ["node_b", "node_c"])
+
+        order = graph.topological_sort()
+        self.assertEqual(order[0], "node_a")
+        self.assertIn(order[1], ("node_b", "node_c"))
+        self.assertIn(order[2], ("node_b", "node_c"))
+        self.assertEqual(order[3], "node_d")
+
+    def test_bundle_resolve_deployment_order(self):
+        bundle = bp.AssetBundle(bp.BundleMetadata("OrderTest"))
+        bundle.add_item("Roof", "Part", dependencies=["wall_1", "wall_2"], item_id="roof_1")
+        bundle.add_item("Wall1", "Part", dependencies=["foundation_1"], item_id="wall_1")
+        bundle.add_item("Wall2", "Part", dependencies=["foundation_1"], item_id="wall_2")
+        bundle.add_item("Foundation", "Part", item_id="foundation_1")
+
+        order = bundle.resolve_deployment_order()
+        self.assertEqual(order[0], "foundation_1")
+        self.assertEqual(order[-1], "roof_1")
+
+
 if __name__ == "__main__":
     unittest.main()

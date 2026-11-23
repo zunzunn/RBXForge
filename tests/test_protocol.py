@@ -2940,7 +2940,7 @@ def scenario_tool_registry_metadata():
     registry = mod.default_registry()
     tools = registry.list()
     assert [t.name for t in tools] == [
-        "analyze_scene", "asset_search", "build", "create_folder", "create_model",
+        "analyze_scene", "asset_search", "build", "bundle_assets", "create_folder", "create_model",
         "create_part", "create_remote", "create_script", "create_ui", "decompose_intent",
         "delete_instance", "edit_build", "export_package", "find_instances", "history_redo",
         "history_summary", "history_undo", "import_package", "insert_asset",

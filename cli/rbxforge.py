@@ -3123,6 +3123,7 @@ PLAN_BUILD_SCHEMA = {
 # asset_search/recommend_assets directly (those should run before build mode) or
 # the orchestration tools themselves.
 PLAN_ALLOWED_TOOLS = frozenset({
+    "bundle_assets",
     "create_part",
     "create_script",
     "create_ui",
@@ -3402,6 +3403,7 @@ def default_registry():
     registry.register(export_package_tool())
     registry.register(import_package_tool())
     registry.register(sync_session_tool())
+    registry.register(bundle_assets_tool())
     registry.register(modify_instance_tool())
     registry.register(modify_script_tool())
     registry.register(inspect_hierarchy_tool())

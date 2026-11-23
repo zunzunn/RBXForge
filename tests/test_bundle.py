@@ -181,5 +181,44 @@ class TestDependencyGraphResolution(unittest.TestCase):
         self.assertEqual(order[-1], "roof_1")
 
 
+class TestCyclicDependencyHandling(unittest.TestCase):
+    """Phase 12A: Test cycle detection, cycle breaking, and safe deployment."""
+
+    def test_direct_cycle_detected(self):
+        graph = bp.DependencyGraph()
+        graph.add_node("item_a", ["item_b"])
+        graph.add_node("item_b", ["item_a"])
+
+        self.assertTrue(graph.has_cycles())
+        with self.assertRaises(ValueError):
+            graph.topological_sort()
+
+        cycles = graph.detect_cycles()
+        self.assertTrue(len(cycles) > 0)
+
+    def test_cycle_breaking_allows_ordering(self):
+        graph = bp.DependencyGraph()
+        graph.add_node("part_1", ["part_2"])
+        graph.add_node("part_2", ["part_3"])
+        graph.add_node("part_3", ["part_1"])
+
+        self.assertTrue(graph.has_cycles())
+        severed = graph.break_cycles()
+        self.assertTrue(len(severed) > 0)
+        self.assertFalse(graph.has_cycles())
+
+        order = graph.topological_sort()
+        self.assertEqual(len(order), 3)
+
+    def test_bundle_safe_deployment_order(self):
+        bundle = bp.AssetBundle(bp.BundleMetadata("CycleBundle"))
+        bundle.add_item("PortalA", "Model", dependencies=["portal_b"], item_id="portal_a")
+        bundle.add_item("PortalB", "Model", dependencies=["portal_a"], item_id="portal_b")
+
+        order, severed = bundle.resolve_safe_deployment_order()
+        self.assertEqual(len(order), 2)
+        self.assertTrue(len(severed) >= 1)
+
+
 if __name__ == "__main__":
     unittest.main()

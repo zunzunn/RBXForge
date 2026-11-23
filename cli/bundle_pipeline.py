@@ -149,3 +149,39 @@ class AssetBundle:
         )
         self.items[cid] = item
         return item
+
+    def get_unique_content_hashes(self) -> Set[str]:
+        """Returns the set of unique content hashes in this bundle."""
+        return {item.content_hash for item in self.items.values()}
+
+    def deduplicate_items(self) -> int:
+        """Deduplicates items sharing identical content hashes.
+
+        Updates dependency references pointing to removed duplicates and
+        returns the count of deduplicated items removed.
+        """
+        hash_to_primary: Dict[str, str] = {}
+        remap: Dict[str, str] = {}
+        removed_count = 0
+
+        for item_id, item in list(self.items.items()):
+            h = item.content_hash
+            if h in hash_to_primary:
+                primary_id = hash_to_primary[h]
+                remap[item_id] = primary_id
+                del self.items[item_id]
+                removed_count += 1
+            else:
+                hash_to_primary[h] = item_id
+
+        # Update dependency references across remaining items
+        if remap:
+            for item in self.items.values():
+                new_deps = []
+                for dep in item.dependencies:
+                    target = remap.get(dep, dep)
+                    if target != item.item_id and target not in new_deps:
+                        new_deps.append(target)
+                item.dependencies = new_deps
+
+        return removed_count

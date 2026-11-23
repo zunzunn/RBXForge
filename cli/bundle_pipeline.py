@@ -205,6 +205,74 @@ class AssetBundle:
         order = graph.topological_sort()
         return order, severed
 
+    def compute_bundle_hash(self) -> str:
+        """Computes SHA-256 integrity hash across metadata and items."""
+        hasher = hashlib.sha256()
+        hasher.update(self.metadata.name.encode("utf-8"))
+        hasher.update(b":")
+        hasher.update(self.metadata.version.encode("utf-8"))
+        hasher.update(b":")
+        for item_id in sorted(self.items.keys()):
+            item = self.items[item_id]
+            hasher.update(item.compute_hash().encode("utf-8"))
+            hasher.update(b";")
+        return hasher.hexdigest()
+
+    def validate(self) -> Tuple[bool, List[str]]:
+        """Validates bundle structural integrity and returns (ok, errors)."""
+        errors: List[str] = []
+        if not self.metadata.name or not self.metadata.name.strip():
+            errors.append("Bundle metadata name must be non-empty.")
+        if not self.metadata.version or not self.metadata.version.strip():
+            errors.append("Bundle metadata version must be non-empty.")
+
+        # Check for missing dependency references
+        for item_id, item in self.items.items():
+            if not item.name or not item.name.strip():
+                errors.append(f"Item '{item_id}' has an empty name.")
+            for dep in item.dependencies:
+                if dep not in self.items:
+                    errors.append(f"Item '{item_id}' references unknown dependency '{dep}'.")
+
+        return len(errors) == 0, errors
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serializes bundle to canonical dict with integrity digest."""
+        return {
+            "bundle_version": "1.0",
+            "metadata": self.metadata.to_dict(),
+            "items": [self.items[k].to_dict() for k in sorted(self.items.keys())],
+            "item_count": len(self.items),
+            "integrity_hash": self.compute_bundle_hash(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> AssetBundle:
+        """Reconstructs AssetBundle from dict with validation."""
+        meta_data = data.get("metadata", {})
+        metadata = BundleMetadata.from_dict(meta_data)
+        items_data = data.get("items", [])
+        items = [BundleItem.from_dict(it) for it in items_data]
+        bundle = cls(metadata=metadata, items=items)
+        return bundle
+
+    def to_json(self, indent: int = 2) -> str:
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, json_str: str) -> AssetBundle:
+        data = json.loads(json_str)
+        return cls.from_dict(data)
+
+    def export_file(self, path: str) -> None:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(self.to_json())
+
+    @classmethod
+    def from_file(cls, path: str) -> AssetBundle:
+        with open(path, "r", encoding="utf-8") as f:
+            return cls.from_json(f.read())
+
 
 class DependencyGraph:
     """Directed acyclic dependency graph with topological sorting and cycle detection."""

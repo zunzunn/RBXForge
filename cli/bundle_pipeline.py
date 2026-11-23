@@ -185,3 +185,74 @@ class AssetBundle:
                 item.dependencies = new_deps
 
         return removed_count
+
+    def build_dependency_graph(self) -> DependencyGraph:
+        """Constructs a DependencyGraph from all items in this bundle."""
+        graph = DependencyGraph()
+        for item in self.items.values():
+            graph.add_node(item.item_id, item.dependencies)
+        return graph
+
+    def resolve_deployment_order(self) -> List[str]:
+        """Returns item IDs in safe dependency-first deployment order."""
+        graph = self.build_dependency_graph()
+        return graph.topological_sort()
+
+
+class DependencyGraph:
+    """Directed acyclic dependency graph with topological sorting and cycle detection."""
+
+    def __init__(self):
+        self.adj: Dict[str, Set[str]] = {}
+        self.in_degree: Dict[str, int] = {}
+        self.nodes: Set[str] = set()
+
+    def add_node(self, node_id: str, dependencies: Optional[List[str]] = None) -> None:
+        self.nodes.add(node_id)
+        if node_id not in self.adj:
+            self.adj[node_id] = set()
+        if node_id not in self.in_degree:
+            self.in_degree[node_id] = 0
+
+        if dependencies:
+            for dep in dependencies:
+                self.nodes.add(dep)
+                if dep not in self.adj:
+                    self.adj[dep] = set()
+                if dep not in self.in_degree:
+                    self.in_degree[dep] = 0
+                if node_id not in self.adj[dep]:
+                    self.adj[dep].add(node_id)
+                    self.in_degree[node_id] += 1
+
+    def topological_sort(self) -> List[str]:
+        """Performs deterministic Kahn's topological sort.
+
+        Returns items in deployment order (dependencies first).
+        If cycles exist, raises ValueError with cycle details.
+        """
+        in_degrees = dict(self.in_degree)
+        ready = sorted([n for n in self.nodes if in_degrees.get(n, 0) == 0])
+        order: List[str] = []
+
+        while ready:
+            curr = ready.pop(0)
+            order.append(curr)
+            for neighbor in sorted(self.adj.get(curr, [])):
+                in_degrees[neighbor] -= 1
+                if in_degrees[neighbor] == 0:
+                    ready.append(neighbor)
+            ready.sort()
+
+        if len(order) < len(self.nodes):
+            remaining = sorted(list(self.nodes - set(order)))
+            raise ValueError(f"Cyclic dependency detected among nodes: {remaining}")
+
+        return order
+
+    def has_cycles(self) -> bool:
+        try:
+            self.topological_sort()
+            return False
+        except ValueError:
+            return True

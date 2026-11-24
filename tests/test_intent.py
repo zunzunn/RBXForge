@@ -500,6 +500,20 @@ def scenario_sync_lock_intent():
     print("OK  lock intent decomposes into sync_session lock acquire step")
 
 
+def scenario_bundle_assets_intent():
+    """Bundle assets requests decompose into bundle_assets actions."""
+    output = intent.decompose_intent("bundle assets from Workspace/District to district.json named DistrictPack", {})
+    res = output["result"]
+    assert res["action"] == "query", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "bundle_assets", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/District", actions
+    assert actions[0]["arguments"]["name"] == "DistrictPack", actions
+    assert actions[0]["arguments"]["output_file"] == "district.json", actions
+    print("OK  bundle assets intent decomposes into bundle_assets step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -524,6 +538,7 @@ def main():
     scenario_import_package_intent()
     scenario_sync_session_intent()
     scenario_sync_lock_intent()
+    scenario_bundle_assets_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

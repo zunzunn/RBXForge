@@ -252,6 +252,9 @@ def _find_spawn_location(scene_summary):
 
 def _extract_target(tokens):
     """Find a known structure type or asset keyword in the request tokens."""
+    # Check asset bundle pipeline keywords before generic asset search
+    if "bundle" in tokens or "bundling" in tokens or "pipeline" in tokens:
+        return "bundle_assets"
     # Check asset search/recommend keywords first
     if "asset" in tokens or "assets" in tokens:
         return "asset"
@@ -322,6 +325,9 @@ def _extract_target(tokens):
     # Then check operational lock keywords
     if "lock" in tokens or "unlock" in tokens or "locking" in tokens:
         return "sync_lock"
+    # Then check asset bundle pipeline keywords
+    if "bundle" in tokens or "bundling" in tokens or "pipeline" in tokens:
+        return "bundle_assets"
     # Then check marketplace asset keywords
     asset_keywords = {"bench", "lamp", "tree", "sign", "chair", "table", "crate"}
     for kw in asset_keywords:
@@ -568,6 +574,10 @@ def classify_intent(request):
 
     if target == "sync_lock":
         return {"action": "mutate", "target": "sync_lock", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "bundle_assets":
+        return {"action": "query", "target": "bundle_assets", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an
@@ -1234,6 +1244,43 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["session synchronized and locks updated"],
                 "unsupported_capabilities": [],
                 "note": "Ready to synchronize session using sync_session step.",
+            },
+        }
+
+    if target == "bundle_assets":
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under|from)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        name = "AssetBundle"
+        m_name = re.search(r"(?:name|named|called|as)\s+([A-Za-z0-9_]+)", request)
+        if m_name:
+            name = m_name.group(1).strip()
+        args = {"target_path": target_path, "name": name}
+        m_file = re.search(r"(?:to|file)\s+([A-Za-z0-9_./\-]+\.json)", request)
+        if m_file:
+            args["output_file"] = m_file.group(1).strip()
+
+        actions = [
+            {
+                "tool": "bundle_assets",
+                "arguments": args,
+                "reason": "Package multi-asset hierarchy into deduplicated, dependency-resolved bundle",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "query",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["asset bundle packaged with integrity hash"],
+                "unsupported_capabilities": [],
+                "note": "Ready to package assets using bundle_assets step.",
             },
         }
 

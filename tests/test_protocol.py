@@ -2421,6 +2421,85 @@ def scenario_sync_session_lock_acquire_and_release():
             proc.proc.kill()
 
 
+def scenario_bundle_assets_success():
+    """--bundle-assets-once waits for plugin, fetches hierarchy, builds bundle, and exits 0."""
+    proc = Proc("--bundle-assets-once", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+        assert req["payload"]["params"]["target_path"] == "Workspace", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace",
+                    "tree": [
+                        {
+                            "name": "Castle",
+                            "className": "Model",
+                            "properties": {"anchored": True},
+                        }
+                    ],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("bundle_assets OK"), proc._output()
+        print("OK  bundle_assets request sent; success response handled; clean exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_bundle_assets_failure():
+    """--bundle-assets-once reports failure response with exit 4."""
+    proc = Proc("--bundle-assets-once", "--bundle-target", "Workspace/Missing", "--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": False,
+                "error": {
+                    "code": "not_found",
+                    "message": "target not found: Workspace/Missing",
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 4, rc
+        assert proc.reader.contains("bundle_assets FAILED"), proc._output()
+        print("OK  bundle_assets failure response reported; non-zero exit")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_export_package_cli_target_and_output_flags():
     """--export-package-once passes --export-target and --export-output cleanly."""
     proc = Proc(
@@ -4977,6 +5056,8 @@ def main():
     scenario_sync_session_success()
     scenario_sync_session_failure()
     scenario_sync_session_lock_acquire_and_release()
+    scenario_bundle_assets_success()
+    scenario_bundle_assets_failure()
     scenario_export_package_cli_target_and_output_flags()
     scenario_import_package_cli_target_and_strategy_flags()
     scenario_sync_session_cli_flags()

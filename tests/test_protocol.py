@@ -3911,6 +3911,31 @@ def scenario_sync_session_validation():
     print("OK  sync_session schema validation")
 
 
+def scenario_bundle_assets_validation():
+    """bundle_assets schema validation."""
+    mod = load_cli_module()
+    registry = mod.default_registry()
+    tool = registry.get("bundle_assets")
+    assert tool is not None
+    assert isinstance(tool.description, str) and tool.description
+
+    tool.validate({"target_path": "Workspace", "name": "Village", "version": "1.0.0"})
+    tool.validate({})
+
+    for bad in [
+        {"target_path": ""},
+        {"name": ""},
+    ]:
+        try:
+            tool.validate(bad)
+        except mod.InvalidParamsError:
+            pass
+        else:
+            raise AssertionError("bundle_assets accepted: {0!r}".format(bad))
+
+    print("OK  bundle_assets schema validation")
+
+
 def scenario_modify_instance_validation():
     """modify_instance must validate path + the property allowlist strictly:
     valid BasePart and SpawnLocation modifications pass, unknown properties,
@@ -4900,6 +4925,7 @@ def main():
     scenario_export_package_validation()
     scenario_import_package_validation()
     scenario_sync_session_validation()
+    scenario_bundle_assets_validation()
     scenario_modify_script_validation()
     scenario_modify_instance_validation()
     scenario_tool_invalid_rejected_before_send()

@@ -5071,6 +5071,14 @@ def main(argv=None):
         help="client identifier for operational locking (default: agent-1)",
     )
     parser.add_argument(
+        "--bundle-assets-once", action="store_true", default=False,
+        help="package scene assets into an asset bundle and exit",
+    )
+    parser.add_argument(
+        "--bundle-target", default="Workspace",
+        help="target hierarchy path for --bundle-assets-once (default: Workspace)",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -5255,6 +5263,14 @@ def main(argv=None):
             if args.sync_client_id:
                 params["client_id"] = args.sync_client_id
             return 0 if rbx.sync_session(params, timeout=args.request_timeout) else 4
+        if args.bundle_assets_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = {
+                "target_path": args.bundle_target or "Workspace",
+                "name": "AssetBundle",
+            }
+            return 0 if rbx.bundle_assets(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

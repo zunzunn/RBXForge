@@ -2644,6 +2644,57 @@ def scenario_sync_session_cli_flags():
             proc.proc.kill()
 
 
+def scenario_bundle_assets_cli_flags():
+    """--bundle-assets-once passes --bundle-target, --bundle-name, and --bundle-output cleanly."""
+    proc = Proc(
+        "--bundle-assets-once",
+        "--bundle-target", "Workspace/District",
+        "--bundle-name", "DistrictBundle",
+        "--bundle-output", "bundle_out.json",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        req = recv_json(sock)
+        assert req["type"] == "request", req
+        assert req["payload"]["tool"] == "export_package", req
+        assert req["payload"]["params"]["target_path"] == "Workspace/District", req
+
+        send_json(sock, {
+            "type": "response",
+            "id": req["id"],
+            "version": PROTOCOL_VERSION,
+            "timestamp": 0.0,
+            "payload": {
+                "ok": True,
+                "result": {
+                    "target_path": "Workspace/District",
+                    "tree": [
+                        {
+                            "name": "Tower",
+                            "className": "Model",
+                            "properties": {"anchored": True},
+                        }
+                    ],
+                },
+            },
+        })
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("bundle_assets OK"), proc._output()
+        print("OK  --bundle-assets-once with target, name, and output flags passes arguments cleanly")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+        if os.path.exists("bundle_out.json"):
+            os.remove("bundle_out.json")
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -2978,6 +3029,26 @@ def scenario_interactive_lock_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes lock")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_bundle_registered():
+    """The interactive REPL must recognize the 'bundle' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"bundle\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute bundle_assets")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes bundle")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -5061,6 +5132,7 @@ def main():
     scenario_export_package_cli_target_and_output_flags()
     scenario_import_package_cli_target_and_strategy_flags()
     scenario_sync_session_cli_flags()
+    scenario_bundle_assets_cli_flags()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
@@ -5098,6 +5170,7 @@ def main():
     scenario_interactive_import_registered()
     scenario_interactive_sync_registered()
     scenario_interactive_lock_registered()
+    scenario_interactive_bundle_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

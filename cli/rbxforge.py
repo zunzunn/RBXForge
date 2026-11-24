@@ -4554,6 +4554,16 @@ def repl(rbx, console, prompt="RBXForge> "):
                     "lock_action": action,
                     "client_id": client_id,
                 })
+        elif command == "bundle":
+            after = line.strip()[len(command):].strip()
+            params = {"target_path": "Workspace", "name": "AssetBundle"}
+            if after:
+                parts = after.split(None, 1)
+                if len(parts) >= 1:
+                    params["target_path"] = parts[0]
+                if len(parts) >= 2:
+                    params["output_file"] = parts[1]
+            rbx.bundle_assets(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4727,6 +4737,8 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("  sync [path] - synchronise scene hierarchy and resolve state")
             print("  lock <acquire|release> [path] [client_id]")
             print("              - acquire or release an operational lock on path")
+            print("  bundle [path] [file]")
+            print("              - package scene assets under path into an asset bundle")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

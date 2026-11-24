@@ -5079,6 +5079,14 @@ def main(argv=None):
         help="target hierarchy path for --bundle-assets-once (default: Workspace)",
     )
     parser.add_argument(
+        "--bundle-name", default="AssetBundle",
+        help="bundle name for --bundle-assets-once (default: AssetBundle)",
+    )
+    parser.add_argument(
+        "--bundle-output", default=None,
+        help="optional file path to save exported asset bundle JSON",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -5268,8 +5276,10 @@ def main(argv=None):
                 return 2
             params = {
                 "target_path": args.bundle_target or "Workspace",
-                "name": "AssetBundle",
+                "name": args.bundle_name or "AssetBundle",
             }
+            if args.bundle_output:
+                params["output_file"] = args.bundle_output
             return 0 if rbx.bundle_assets(params, timeout=args.request_timeout) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):

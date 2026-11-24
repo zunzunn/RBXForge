@@ -1035,6 +1035,21 @@ mutations executed during a session.
 - CLI & REPL: `--sync-session-once`, `--sync-target`, `--sync-lock-action`, `--sync-client-id`, REPL `sync [path]` and `lock <acquire|release> [path] [client_id]`.
 - AI integration: Agent system prompt, intent classification and decomposition for sync and lock operations, and conflict handling.
 
+### Phase 12A — Asset Bundle Pipeline
+
+> **Status:** Done. `bundle_assets` provides multi-asset packaging, content-addressable
+> deduplication, dependency graph resolution with Kahn's topological sort, and cycle-breaking
+> for automated asset deployment.
+
+**Goal:** automate the packaging, optimization, and deployment of complex multi-part and multi-model asset collections.
+
+**Deliverables:**
+
+- `cli/bundle_pipeline.py`: `BundleMetadata`, `BundleItem`, content-addressable SHA-256 deduplication, `DependencyGraph` with topological sort and cycle-breaking, and `AssetBundle` packaging.
+- Tool integration: `bundle_assets` tool schema, handler in CLI, `default_registry()`, and `PLAN_ALLOWED_TOOLS`.
+- CLI & REPL: `--bundle-assets-once`, `--bundle-target`, `--bundle-name`, `--bundle-output`, REPL command `bundle [path] [file]`.
+- AI integration: Agent prompt registration, intent classification and decomposition for asset bundling requests.
+
 ---
 
 ## No Dates
@@ -1064,4 +1079,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 9 — Session History & Undo/Redo | **Done** (9A scene analysis done; 9B intent decomposition done; 9C differential undo/redo session history done) |
 | Phase 10 — Static Analysis, Profiling & Scene Healing | **Done** (10A project linting and static code validation done: `lint_project`; 10B scene profiling and performance diagnostics done: `profile_scene`; 10C scene repair and auto-healing done: `repair_scene`) |
 | Phase 11 — Place Packaging & Manifest Sync | **Done** (11A place package manifest and sync done: `export_package`, `import_package`; 11B operational concurrency and lock sync done: `sync_session`) |
-| Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **Planned** (12A asset bundle pipeline; 12B autonomous orchestration & v1.0.0 release) |
+| Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **In progress** (12A asset bundle pipeline done: `bundle_assets`; 12B autonomous orchestration & v1.0.0 release planned) |

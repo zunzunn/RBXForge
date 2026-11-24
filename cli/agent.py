@@ -553,6 +553,7 @@ def build_system_prompt(registry):
         "- export_package serializes a subtree into a portable JSON PackageManifest with SHA-256 verification (Phase 11A).\n"
         "- import_package deploys a PackageManifest into Studio with conflict resolution (rename, overwrite, skip) (Phase 11A).\n"
         "- sync_session synchronizes scene state, enforces operational locks, and detects concurrent mutations (Phase 11B).\n"
+        "- bundle_assets packages scene hierarchies into deduplicated, dependency-ordered asset bundles with content hashing (Phase 12A).\n"
         "- edit_build declares an iterative edit to an existing build (Phase 8D). "
         "Use this for follow-up requests like 'make the shop bigger', 'move the "
         "counter to the left', 'change the roof to red', 'add two windows', or "

@@ -7,7 +7,7 @@
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
 > lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C,
-> export_package and import_package in Phase 11A, and sync_session in Phase 11B); the rest is conceptual. The **Phase 4D bounded multi-step
+> export_package and import_package in Phase 11A, sync_session in Phase 11B, and bundle_assets in Phase 12A); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
@@ -18,8 +18,9 @@
 > `lint_project` for static project validation, Phase 10B adds `profile_scene` for
 > performance diagnostics and budget verification, Phase 10C adds `repair_scene`
 > for automated, reversible scene defect healing, Phase 11A adds `export_package`
-> and `import_package` for portable manifest packaging and cross-place sync, and
-> Phase 11B adds `sync_session` for real-time operational locking and concurrent state synchronization.
+> and `import_package` for portable manifest packaging and cross-place sync,
+> Phase 11B adds `sync_session` for real-time operational locking and concurrent state synchronization, and
+> Phase 12A adds `bundle_assets` for multi-asset dependency graph packaging and content deduplication.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -689,6 +690,24 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `conflict_strategy` — optional enum (`"last_write_wins"`, `"local_wins"`, `"remote_wins"`, default `"last_write_wins"`).
   - `remote_deltas` — optional array of remote change delta objects.
 - **CLI & REPL:** REPL commands `sync [path]` and `lock <acquire|release> [path] [client_id]`; one-shot `--sync-session-once [--sync-target PATH] [--sync-lock-action ACTION] [--sync-client-id CLIENT]`.
+
+### bundle_assets (Phase 12A)
+
+- **Purpose:** Packages multi-model scene hierarchies into deduplicated, dependency-ordered asset bundles with content hashing and integrity validation.
+- **Dependency Graph Resolution:**
+  - Constructs DAG of all bundled instances and dependencies.
+  - Deterministic Kahn's topological sort for safe deployment ordering.
+  - Cycle detection via DFS with automatic back-edge cycle breaking for robust packaging.
+- **Content Deduplication:**
+  - Content-addressable SHA-256 hashing across properties and code.
+  - Merges duplicate models and parts, automatically remapping dependency references.
+- **Inputs:**
+  - `target_path` — optional target container path (default `"Workspace"`).
+  - `name` — optional bundle name (default `"AssetBundle"`).
+  - `version` — optional bundle semantic version (default `"1.0.0"`).
+  - `output_file` — optional file path to save bundle JSON.
+  - `deduplicate` — optional boolean (default `true`).
+- **CLI & REPL:** REPL command `bundle [path] [file]` and one-shot `--bundle-assets-once [--bundle-target PATH] [--bundle-name NAME] [--bundle-output FILE]`.
 
 ## Conceptual Tool List
 

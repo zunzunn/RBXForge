@@ -1510,6 +1510,35 @@ def scenario_agent_inspect_then_sync_session():
     print("OK  agent chains inspect_hierarchy with sync_session cleanly")
 
 
+def scenario_agent_bundle_assets_query():
+    """Phase 12A: agent executes bundle_assets query and reports bundle findings."""
+    mod = load_agent_module()
+    bundle_call = json.dumps({
+        "tool": "bundle_assets",
+        "arguments": {"target_path": "Workspace.Castle", "name": "CastlePack"},
+    })
+    final_msg = json.dumps({"message": "Successfully packaged Workspace.Castle into an AssetBundle with 2 items."})
+    provider = SequenceProvider([bundle_call, final_msg])
+    rbx = MultiFakeRBX({
+        "export_package": {
+            "ok": True,
+            "result": {
+                "tree": [
+                    {"name": "Keep", "className": "Model", "properties": {}},
+                    {"name": "Wall", "className": "Part", "properties": {}},
+                ],
+            },
+        },
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("bundle assets from Workspace.Castle named CastlePack")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "AssetBundle" in result.message, result
+    assert [step["tool"] for step in result.steps] == ["bundle_assets"], result.steps
+    print("OK  agent executes bundle_assets query and reports bundle findings")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -4029,6 +4058,7 @@ def main():
     scenario_agent_sync_session_action()
     scenario_agent_sync_session_lock_conflict()
     scenario_agent_inspect_then_sync_session()
+    scenario_agent_bundle_assets_query()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

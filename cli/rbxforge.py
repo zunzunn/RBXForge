@@ -1951,6 +1951,64 @@ def bundle_assets_tool():
     )
 
 
+ORCHESTRATE_SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_path": {"type": "string", "min_length": 1, "default": "Workspace"},
+        "goal": {"type": "string", "min_length": 1, "default": "build landmark scene"},
+        "package_output": {"type": "string"},
+    },
+}
+
+
+def orchestrate_scene_tool():
+    """Build the orchestrate_scene tool (Phase 12B).
+
+    Executes full autonomous scene orchestration pipeline: inspect -> plan ->
+    lint -> repair -> profile -> package with automatic rollback coordination.
+    """
+    try:
+        import cli.orchestration as orch
+    except ImportError:
+        try:
+            import orchestration as orch
+        except ImportError:
+            import sys, os
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import orchestration as orch
+
+    def run(rbx, params, timeout):
+        target_path = (params or {}).get("target_path", "Workspace")
+        goal = (params or {}).get("goal", "build landmark scene")
+        package_output = (params or {}).get("package_output")
+
+        pipeline = orch.create_standard_scene_lifecycle_pipeline(
+            target_path=target_path,
+            build_goal=goal,
+            package_output=package_output,
+        )
+        runner = orch.OrchestrationRunner(rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        if summary.get("ok"):
+            rbx.log(
+                f"orchestrate_scene OK: {summary['completed_count']}/{summary['total_steps']} steps completed ({summary['duration']:.2f}s)"
+            )
+            return summary
+        else:
+            rbx.log(
+                f"orchestrate_scene FAILED: {summary['failed_count']} failed, {summary['skipped_count']} skipped"
+            )
+            return summary
+
+    return Tool(
+        "orchestrate_scene",
+        "Autonomous multi-stage scene orchestration across inspect, plan, lint, repair, profile, and packaging.",
+        ORCHESTRATE_SCENE_SCHEMA,
+        run,
+    )
+
+
 
 
 
@@ -4198,6 +4256,10 @@ class RBXForge:
     def bundle_assets(self, params=None, timeout=10.0):
         """Package scene assets into bundles via the registered bundle_assets tool."""
         return self.execute_tool("bundle_assets", params or {}, timeout)
+
+    def orchestrate_scene(self, params=None, timeout=30.0):
+        """Execute autonomous scene lifecycle pipeline via the registered orchestrate_scene tool."""
+        return self.execute_tool("orchestrate_scene", params or {}, timeout)
 
     def modify_script(self, params=None, timeout=10.0):
         """Modify a Script in Studio via the registered modify_script tool.

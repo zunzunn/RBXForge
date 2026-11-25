@@ -77,5 +77,47 @@ class TestOrchestrationStepAndPipelineExecution(unittest.TestCase):
         self.assertEqual(mock_rbx.executed[1][0], "lint_project")
 
 
+class TestOrchestrationContextStateSharing(unittest.TestCase):
+    """Phase 12B: Test state interpolation and cross-stage parameter forwarding."""
+
+    def test_context_recording_and_variable_interpolation(self):
+        context = orch.OrchestrationContext({"global_target": "Workspace.Village"})
+        context.record_step_result("build_stage", {
+            "created_path": "Workspace.Village.Arena",
+            "part_count": 4,
+        })
+
+        raw_args = {
+            "target": "${global_target}",
+            "inspect_target": "${build_stage.created_path}",
+            "static_flag": True,
+        }
+        interpolated = context.interpolate_arguments(raw_args)
+
+        self.assertEqual(interpolated["target"], "Workspace.Village")
+        self.assertEqual(interpolated["inspect_target"], "Workspace.Village.Arena")
+        self.assertEqual(interpolated["static_flag"], True)
+
+    def test_pipeline_cross_stage_argument_piping(self):
+        pipeline = orch.OrchestrationPipeline("PipingTest")
+        pipeline.add_step("create_folder_step", "create_folder", {"name": "Arena"})
+        pipeline.add_step(
+            "lint_step",
+            "lint_project",
+            {"target_path": "${create_folder_step.created_path}"},
+        )
+
+        mock_rbx = MockRBXClient({
+            "create_folder": {"ok": True, "created_path": "Workspace.Arena"},
+            "lint_project": {"ok": True, "result": {"issues_count": 0}},
+        })
+        runner = orch.OrchestrationRunner(mock_rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        self.assertTrue(summary["ok"])
+        self.assertEqual(mock_rbx.executed[1][0], "lint_project")
+        self.assertEqual(mock_rbx.executed[1][1]["target_path"], "Workspace.Arena")
+
+
 if __name__ == "__main__":
     unittest.main()

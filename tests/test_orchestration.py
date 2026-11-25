@@ -119,5 +119,64 @@ class TestOrchestrationContextStateSharing(unittest.TestCase):
         self.assertEqual(mock_rbx.executed[1][1]["target_path"], "Workspace.Arena")
 
 
+class TestOrchestrationRecoveryAndRollback(unittest.TestCase):
+    """Phase 12B: Test failure recovery policies and automated rollback coordinator."""
+
+    def test_abort_policy_halts_and_skips_remaining(self):
+        pipeline = orch.OrchestrationPipeline("AbortTest")
+        pipeline.add_step("s1", "create_part", {"position": {"x": 0, "y": 0, "z": 0}})
+        pipeline.add_step("s2", "failing_tool", {}, recovery_policy=orch.RecoveryPolicy.ABORT)
+        pipeline.add_step("s3", "lint_project", {})
+
+        mock_rbx = MockRBXClient({
+            "create_part": {"ok": True},
+            "failing_tool": {"ok": False, "error": {"message": "Simulated error"}},
+        })
+        runner = orch.OrchestrationRunner(mock_rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        self.assertFalse(summary["ok"])
+        self.assertEqual(summary["completed_count"], 1)
+        self.assertEqual(summary["failed_count"], 1)
+        self.assertEqual(summary["skipped_count"], 1)
+        self.assertEqual(pipeline.steps[2].status, orch.StepStatus.SKIPPED)
+
+    def test_ignore_policy_continues_pipeline(self):
+        pipeline = orch.OrchestrationPipeline("IgnoreTest")
+        pipeline.add_step("s1", "failing_warning_tool", {}, recovery_policy=orch.RecoveryPolicy.IGNORE)
+        pipeline.add_step("s2", "lint_project", {})
+
+        mock_rbx = MockRBXClient({
+            "failing_warning_tool": {"ok": False, "error": {"message": "Non-critical error"}},
+            "lint_project": {"ok": True},
+        })
+        runner = orch.OrchestrationRunner(mock_rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        # Pipeline completes with overall_ok=True because failing step was not required/ignored
+        self.assertEqual(pipeline.steps[1].status, orch.StepStatus.COMPLETED)
+
+    def test_rollback_policy_triggers_history_undo(self):
+        pipeline = orch.OrchestrationPipeline("RollbackTest")
+        pipeline.add_step("mutate1", "create_part", {"name": "Part1"})
+        pipeline.add_step("mutate2", "create_part", {"name": "Part2"})
+        pipeline.add_step("fail_step", "invalid_op", {}, recovery_policy=orch.RecoveryPolicy.ROLLBACK)
+
+        mock_rbx = MockRBXClient({
+            "create_part": {"ok": True},
+            "invalid_op": {"ok": False, "error": {"message": "Fatal syntax"}},
+            "history_undo": {"ok": True, "result": {"undone": True}},
+        })
+        runner = orch.OrchestrationRunner(mock_rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        self.assertFalse(summary["ok"])
+        # Both mutate1 and mutate2 should be rolled back via history_undo
+        undo_calls = [c for c in mock_rbx.executed if c[0] == "history_undo"]
+        self.assertEqual(len(undo_calls), 2)
+        self.assertEqual(pipeline.steps[0].status, orch.StepStatus.ROLLED_BACK)
+        self.assertEqual(pipeline.steps[1].status, orch.StepStatus.ROLLED_BACK)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -173,3 +173,48 @@ class OrchestrationRunner:
                     else "Tool returned failure"
                 )
             return False
+
+    def rollback(self, executed_steps: List[OrchestrationStep]) -> int:
+        """Executes differential rollbacks for all mutating steps in reverse order."""
+        rollback_count = 0
+        for step in reversed(executed_steps):
+            if step.status == StepStatus.COMPLETED and step.tool not in (
+                "inspect_hierarchy", "find_instances", "inspect_instance",
+                "lint_project", "profile_scene", "analyze_scene", "export_package", "bundle_assets",
+            ):
+                try:
+                    res = self.rbx.execute_tool("history_undo", {})
+                    if res:
+                        step.status = StepStatus.ROLLED_BACK
+                        rollback_count += 1
+                except Exception:
+                    pass
+        return rollback_count
+
+    def handle_step_failure(
+        self,
+        step: OrchestrationStep,
+        executed_steps: List[OrchestrationStep],
+        remaining_steps: List[OrchestrationStep],
+        context: OrchestrationContext,
+    ) -> bool:
+        """Applies RecoveryPolicy when a step fails. Returns whether pipeline should continue."""
+        if step.recovery_policy == RecoveryPolicy.RETRY:
+            # Attempt one retry
+            success = self.execute_step(step, context)
+            if success:
+                return True
+
+        if step.recovery_policy == RecoveryPolicy.IGNORE:
+            return True
+
+        if step.recovery_policy == RecoveryPolicy.ROLLBACK:
+            self.rollback(executed_steps)
+            for rem in remaining_steps:
+                rem.status = StepStatus.SKIPPED
+            return False
+
+        # Default ABORT
+        for rem in remaining_steps:
+            rem.status = StepStatus.SKIPPED
+        return False

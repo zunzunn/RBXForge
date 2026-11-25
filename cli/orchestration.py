@@ -218,3 +218,99 @@ class OrchestrationRunner:
         for rem in remaining_steps:
             rem.status = StepStatus.SKIPPED
         return False
+
+    def run_pipeline(
+        self,
+        pipeline: OrchestrationPipeline,
+        context: Optional[OrchestrationContext] = None,
+    ) -> Dict[str, Any]:
+        """Executes full pipeline and returns comprehensive execution summary."""
+        ctx = context or OrchestrationContext()
+        executed_steps: List[OrchestrationStep] = []
+        overall_ok = True
+        start_time = time.time()
+
+        for idx, step in enumerate(pipeline.steps):
+            remaining_steps = pipeline.steps[idx + 1 :]
+            success = self.execute_step(step, ctx)
+            executed_steps.append(step)
+
+            if not success:
+                if step.required:
+                    overall_ok = False
+                    should_continue = self.handle_step_failure(
+                        step, executed_steps, remaining_steps, ctx
+                    )
+                    if not should_continue:
+                        break
+
+        total_duration = time.time() - start_time
+        summary = {
+            "ok": overall_ok,
+            "pipeline_name": pipeline.name,
+            "total_steps": len(pipeline.steps),
+            "executed_count": len(executed_steps),
+            "completed_count": sum(1 for s in executed_steps if s.status == StepStatus.COMPLETED),
+            "failed_count": sum(1 for s in executed_steps if s.status == StepStatus.FAILED),
+            "skipped_count": sum(1 for s in pipeline.steps if s.status == StepStatus.SKIPPED),
+            "duration": total_duration,
+            "steps": [s.to_dict() for s in pipeline.steps],
+            "context_keys": list(ctx.data.keys()),
+        }
+        return summary
+
+
+def create_standard_scene_lifecycle_pipeline(
+    target_path: str = "Workspace",
+    build_goal: str = "village arena",
+    package_output: Optional[str] = None,
+) -> OrchestrationPipeline:
+    """Creates standard 7-stage end-to-end autonomous scene orchestration pipeline."""
+    pipeline = OrchestrationPipeline("StandardSceneLifecycle")
+
+    pipeline.add_step(
+        name="inspect_stage",
+        tool="inspect_hierarchy",
+        arguments={"depth": 2},
+        recovery_policy=RecoveryPolicy.ABORT,
+        description="Inspect existing scene hierarchy before modification",
+    )
+    pipeline.add_step(
+        name="plan_stage",
+        tool="plan_scene",
+        arguments={"goal": build_goal},
+        recovery_policy=RecoveryPolicy.ABORT,
+        description="Generate deterministic spatial placement plan",
+    )
+    pipeline.add_step(
+        name="lint_stage",
+        tool="lint_project",
+        arguments={"target_path": target_path},
+        recovery_policy=RecoveryPolicy.IGNORE,
+        description="Run static hygiene checks on scene instances",
+    )
+    pipeline.add_step(
+        name="repair_stage",
+        tool="repair_scene",
+        arguments={"target_path": target_path, "dry_run": False},
+        recovery_policy=RecoveryPolicy.IGNORE,
+        description="Perform automated scene defect healing",
+    )
+    pipeline.add_step(
+        name="profile_stage",
+        tool="profile_scene",
+        arguments={"target_path": target_path},
+        recovery_policy=RecoveryPolicy.IGNORE,
+        description="Verify performance budgets and draw call limits",
+    )
+    pkg_args: Dict[str, Any] = {"target_path": target_path, "name": "OrchestratedScene"}
+    if package_output:
+        pkg_args["output_file"] = package_output
+    pipeline.add_step(
+        name="package_stage",
+        tool="bundle_assets",
+        arguments=pkg_args,
+        recovery_policy=RecoveryPolicy.ABORT,
+        description="Package finalized scene hierarchy into an asset bundle",
+    )
+    return pipeline

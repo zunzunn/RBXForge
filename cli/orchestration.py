@@ -131,3 +131,45 @@ class OrchestrationContext:
             else:
                 interpolated[k] = v
         return interpolated
+
+
+class OrchestrationRunner:
+    """Executes orchestration pipelines against the tool registry with policy handling."""
+
+    def __init__(self, rbx_client: Any):
+        self.rbx = rbx_client
+        self.history: List[Dict[str, Any]] = []
+
+    def execute_step(
+        self,
+        step: OrchestrationStep,
+        context: OrchestrationContext,
+    ) -> bool:
+        """Executes a single pipeline step and updates context."""
+        step.status = StepStatus.RUNNING
+        step.started_at = time.time()
+        args = context.interpolate_arguments(step.arguments)
+
+        try:
+            res = self.rbx.execute_tool(step.tool, args)
+        except Exception as ex:
+            res = False
+            step.error = str(ex)
+
+        step.completed_at = time.time()
+
+        if res and (not isinstance(res, dict) or res.get("ok", True)):
+            step.status = StepStatus.COMPLETED
+            step.result = res
+            context.record_step_result(step.name, res)
+            return True
+        else:
+            step.status = StepStatus.FAILED
+            step.result = res
+            if not step.error:
+                step.error = (
+                    res.get("error", {}).get("message", "Tool execution failed")
+                    if isinstance(res, dict)
+                    else "Tool returned failure"
+                )
+            return False

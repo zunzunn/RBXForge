@@ -98,3 +98,36 @@ class OrchestrationPipeline:
         )
         self.steps.append(step)
         return step
+
+
+class OrchestrationContext:
+    """Shared state context passed through pipeline stages with variable interpolation."""
+
+    def __init__(self, initial_data: Optional[Dict[str, Any]] = None):
+        self.data: Dict[str, Any] = dict(initial_data) if initial_data is not None else {}
+        self.step_results: Dict[str, Any] = {}
+        self.artifacts: List[Dict[str, Any]] = []
+
+    def set(self, key: str, value: Any) -> None:
+        self.data[key] = value
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.data.get(key, default)
+
+    def record_step_result(self, step_name: str, result: Any) -> None:
+        self.step_results[step_name] = result
+        if isinstance(result, dict):
+            for k, v in result.items():
+                self.data[f"{step_name}.{k}"] = v
+
+    def interpolate_arguments(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Interpolates ${key} or ${step.field} expressions into arguments."""
+        interpolated = {}
+        for k, v in args.items():
+            if isinstance(v, str) and v.startswith("${") and v.endswith("}"):
+                token = v[2:-1].strip()
+                val = self.data.get(token)
+                interpolated[k] = val if val is not None else v
+            else:
+                interpolated[k] = v
+        return interpolated

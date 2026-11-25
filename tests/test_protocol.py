@@ -3095,7 +3095,7 @@ def scenario_tool_registry_metadata():
         "delete_instance", "edit_build", "export_package", "find_instances", "history_redo",
         "history_summary", "history_undo", "import_package", "insert_asset",
         "inspect_hierarchy", "inspect_instance", "lint_project", "modify_instance",
-        "modify_script",
+        "modify_script", "orchestrate_scene",
         "plan_build", "plan_scene", "profile_scene", "recent_build_context", "recommend_assets",
         "repair_scene", "restore_checkpoint", "run_luau", "save_checkpoint", "sync_session",
     ], tools

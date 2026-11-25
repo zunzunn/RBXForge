@@ -178,5 +178,44 @@ class TestOrchestrationRecoveryAndRollback(unittest.TestCase):
         self.assertEqual(pipeline.steps[1].status, orch.StepStatus.ROLLED_BACK)
 
 
+class TestStandardSceneLifecyclePipeline(unittest.TestCase):
+    """Phase 12B: Test the standard end-to-end autonomous scene lifecycle pipeline."""
+
+    def test_standard_scene_pipeline_execution(self):
+        pipeline = orch.create_standard_scene_lifecycle_pipeline(
+            target_path="Workspace.Market",
+            build_goal="build market stalls with lantern posts",
+            package_output="market.json",
+        )
+        self.assertEqual(len(pipeline.steps), 6)
+        step_names = [s.name for s in pipeline.steps]
+        self.assertEqual(step_names, [
+            "inspect_stage",
+            "plan_stage",
+            "lint_stage",
+            "repair_stage",
+            "profile_stage",
+            "package_stage",
+        ])
+
+        mock_rbx = MockRBXClient({
+            "inspect_hierarchy": {"ok": True, "result": {"instances_count": 8}},
+            "plan_scene": {"ok": True, "result": {"plan_count": 4}},
+            "lint_project": {"ok": True, "result": {"issues_count": 1}},
+            "repair_scene": {"ok": True, "result": {"repaired_count": 1}},
+            "profile_scene": {"ok": True, "result": {"draw_calls": 42}},
+            "bundle_assets": {"ok": True, "result": {"item_count": 4, "integrity_hash": "abcdef"}},
+        })
+
+        runner = orch.OrchestrationRunner(mock_rbx)
+        summary = runner.run_pipeline(pipeline)
+
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["total_steps"], 6)
+        self.assertEqual(summary["completed_count"], 6)
+        self.assertEqual(summary["failed_count"], 0)
+        self.assertEqual(len(mock_rbx.executed), 6)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1050,6 +1050,22 @@ mutations executed during a session.
 - CLI & REPL: `--bundle-assets-once`, `--bundle-target`, `--bundle-name`, `--bundle-output`, REPL command `bundle [path] [file]`.
 - AI integration: Agent prompt registration, intent classification and decomposition for asset bundling requests.
 
+### Phase 12B — Autonomous Scene Orchestration & v1.0.0 Release
+
+> **Status:** Done. `orchestrate_scene` provides end-to-end autonomous multi-stage scene
+> pipelines, stage progression rules, shared context passing, automated condition verification,
+> and transactional failure recovery with automated rollback. RBXForge v1.0.0 General Availability.
+
+**Goal:** achieve fully autonomous, multi-phase scene orchestration from high-level natural language goals to verified, production-ready Roblox scenes.
+
+**Deliverables:**
+
+- `cli/orchestration.py`: `OrchestrationStep`, `OrchestrationPipeline`, `OrchestrationContext` state passing, stage progression engine, and recovery policies (`rollback`, `abort`, `retry`, `ignore`).
+- Tool integration: `orchestrate_scene` tool schema, handler in CLI, `default_registry()`, and `PLAN_ALLOWED_TOOLS`.
+- CLI & REPL: `--orchestrate-scene-once`, `--orchestrate-goal`, REPL command `orchestrate <goal>`.
+- AI integration: Agent system prompt, intent classification and decomposition for autonomous scene orchestration pipelines.
+- v1.0.0 General Availability: complete verification across all 36 tools, zero test regressions.
+
 ---
 
 ## No Dates
@@ -1079,4 +1095,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 9 — Session History & Undo/Redo | **Done** (9A scene analysis done; 9B intent decomposition done; 9C differential undo/redo session history done) |
 | Phase 10 — Static Analysis, Profiling & Scene Healing | **Done** (10A project linting and static code validation done: `lint_project`; 10B scene profiling and performance diagnostics done: `profile_scene`; 10C scene repair and auto-healing done: `repair_scene`) |
 | Phase 11 — Place Packaging & Manifest Sync | **Done** (11A place package manifest and sync done: `export_package`, `import_package`; 11B operational concurrency and lock sync done: `sync_session`) |
-| Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **In progress** (12A asset bundle pipeline done: `bundle_assets`; 12B autonomous orchestration & v1.0.0 release planned) |
+| Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **Done** (12A asset bundle pipeline done: `bundle_assets`; 12B autonomous scene orchestration and v1.0.0 release done: `orchestrate_scene`) |

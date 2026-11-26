@@ -514,6 +514,19 @@ def scenario_bundle_assets_intent():
     print("OK  bundle assets intent decomposes into bundle_assets step")
 
 
+def scenario_orchestrate_scene_intent():
+    """Orchestrate scene requests decompose into orchestrate_scene actions."""
+    output = intent.decompose_intent("orchestrate scene in Workspace/Courtyard to courtyard.json", {})
+    res = output["result"]
+    assert res["action"] == "mutate", res
+    actions = res["required_actions"]
+    assert len(actions) == 1, actions
+    assert actions[0]["tool"] == "orchestrate_scene", actions
+    assert actions[0]["arguments"]["target_path"] == "Workspace/Courtyard", actions
+    assert actions[0]["arguments"]["package_output"] == "courtyard.json", actions
+    print("OK  orchestrate scene intent decomposes into orchestrate_scene step")
+
+
 def main():
     scenario_simple_build_intent()
     scenario_edit_intent()
@@ -539,6 +552,7 @@ def main():
     scenario_sync_session_intent()
     scenario_sync_lock_intent()
     scenario_bundle_assets_intent()
+    scenario_orchestrate_scene_intent()
     scenario_dependency_ordering()
     scenario_spatial_constraints()
     scenario_verification_criteria()

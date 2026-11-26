@@ -252,6 +252,9 @@ def _find_spawn_location(scene_summary):
 
 def _extract_target(tokens):
     """Find a known structure type or asset keyword in the request tokens."""
+    # Check autonomous orchestration keywords first
+    if "orchestrate" in tokens or "orchestration" in tokens or "lifecycle" in tokens:
+        return "orchestrate_scene"
     # Check asset bundle pipeline keywords before generic asset search
     if "bundle" in tokens or "bundling" in tokens or "pipeline" in tokens:
         return "bundle_assets"
@@ -578,6 +581,10 @@ def classify_intent(request):
 
     if target == "bundle_assets":
         return {"action": "query", "target": "bundle_assets", "reference": None,
+                "modifiers": modifiers, "confidence": 0.95}
+
+    if target == "orchestrate_scene":
+        return {"action": "mutate", "target": "orchestrate_scene", "reference": None,
                 "modifiers": modifiers, "confidence": 0.95}
 
     # Disambiguate "make": build if a new structure is mentioned, edit if an
@@ -1281,6 +1288,39 @@ def decompose_intent(request, scene_summary=None):
                 "verification_criteria": ["asset bundle packaged with integrity hash"],
                 "unsupported_capabilities": [],
                 "note": "Ready to package assets using bundle_assets step.",
+            },
+        }
+
+    if target == "orchestrate_scene":
+        target_path = "Workspace"
+        m = re.search(r"(?:in|at|for|under|from)\s+([A-Za-z0-9_/.]+)", request)
+        if m:
+            target_path = m.group(1).strip()
+        args = {"target_path": target_path, "goal": request}
+        m_file = re.search(r"(?:to|file)\s+([A-Za-z0-9_./\-]+\.json)", request)
+        if m_file:
+            args["package_output"] = m_file.group(1).strip()
+
+        actions = [
+            {
+                "tool": "orchestrate_scene",
+                "arguments": args,
+                "reason": "Autonomous end-to-end lifecycle orchestration with automated recovery",
+                "depends_on": [],
+            }
+        ]
+        return {
+            "ok": True,
+            "result": {
+                "goal": request,
+                "action": "mutate",
+                "reference_objects": [],
+                "required_actions": actions,
+                "dependencies": [[]],
+                "spatial_constraints": [],
+                "verification_criteria": ["autonomous scene lifecycle completed"],
+                "unsupported_capabilities": [],
+                "note": "Ready to orchestrate scene using orchestrate_scene step.",
             },
         }
 

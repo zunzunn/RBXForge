@@ -2695,6 +2695,49 @@ def scenario_bundle_assets_cli_flags():
             os.remove("bundle_out.json")
 
 
+def scenario_orchestrate_scene_cli_execution():
+    """--orchestrate-scene-once executes pipeline against Studio plugin and exits cleanly."""
+    proc = Proc(
+        "--orchestrate-scene-once",
+        "--orchestrate-target", "Workspace/Courtyard",
+        "--orchestrate-goal", "build courtyard fountain",
+        "--port", "0",
+    )
+    try:
+        host, port = proc.listening_addr()
+        sock = connect_ws(host, port)
+        send_json(sock, HELLO)
+        assert recv_json(sock)["type"] == "welcome", proc._output()
+
+        # Handle pipeline tool requests in sequence
+        while True:
+            try:
+                req = recv_json(sock)
+            except Exception:
+                break
+            if not req or req.get("type") != "request":
+                break
+            send_json(sock, {
+                "type": "response",
+                "id": req["id"],
+                "version": PROTOCOL_VERSION,
+                "timestamp": 0.0,
+                "payload": {
+                    "ok": True,
+                    "result": {"status": "ok", "tree": [{"name": "Fountain", "className": "Model"}]},
+                },
+            })
+
+        sock.close()
+        rc = proc.wait()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        assert proc.reader.contains("orchestrate_scene OK"), proc._output()
+        print("OK  --orchestrate-scene-once pipeline execution round-trip")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
 def scenario_interactive_create_script_registered():
     """The interactive REPL must recognize the 'create_script' command.
 
@@ -3049,6 +3092,26 @@ def scenario_interactive_bundle_registered():
         rc = proc.quit()
         assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
         print("OK  interactive REPL recognizes bundle")
+    finally:
+        if proc.proc.poll() is None:
+            proc.proc.kill()
+
+
+def scenario_interactive_orchestrate_registered():
+    """The interactive REPL must recognize the 'orchestrate' command."""
+    proc = Proc("--port", "0")
+    try:
+        host, port = proc.listening_addr()
+        assert proc.reader.wait_for("Type 'help'"), proc._output()
+
+        proc.proc.stdin.write(b"orchestrate\n")
+        proc.proc.stdin.flush()
+        proc.reader.wait_for("cannot execute orchestrate_scene")
+        assert not proc.reader.contains("unknown command"), proc._output()
+
+        rc = proc.quit()
+        assert rc == 0, "exit code {}; output:\n{}".format(rc, proc._output())
+        print("OK  interactive REPL recognizes orchestrate")
     finally:
         if proc.proc.poll() is None:
             proc.proc.kill()
@@ -5159,6 +5222,7 @@ def main():
     scenario_import_package_cli_target_and_strategy_flags()
     scenario_sync_session_cli_flags()
     scenario_bundle_assets_cli_flags()
+    scenario_orchestrate_scene_cli_execution()
     scenario_modify_script_success()
     scenario_modify_script_failure()
     scenario_modify_instance_success_roundtrip()
@@ -5197,6 +5261,7 @@ def main():
     scenario_interactive_sync_registered()
     scenario_interactive_lock_registered()
     scenario_interactive_bundle_registered()
+    scenario_interactive_orchestrate_registered()
     scenario_interactive_modify_script_registered()
     scenario_interactive_modify_instance_registered()
     scenario_repl_run_after_connection()

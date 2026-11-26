@@ -129,7 +129,8 @@ except ImportError:
     except ImportError:
         SessionHistory = None
 
-APP_VERSION = "0.1.0"
+__version__ = "1.0.0"
+APP_VERSION = "1.0.0"
 PROTOCOL_VERSION = 1
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7676
@@ -4877,6 +4878,10 @@ def main(argv=None):
     parser.add_argument(
         "--port", type=int, default=DEFAULT_PORT,
         help="port to bind (default: {0}; 0 picks a free port)".format(DEFAULT_PORT),
+    )
+    parser.add_argument(
+        "--version", action="version", version="%(prog)s " + __version__,
+        help="show program's version number and exit",
     )
     parser.add_argument(
         "--ping-once", action="store_true",

@@ -1,13 +1,13 @@
 # RBXForge — Tool System
 
-> **Status:** Thirty-three tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
+> **Status:** Thirty-six tools implemented (create_part in Phase 2B, inspect_hierarchy in Phase 4A,
 > find_instances in Phase 4B, inspect_instance in Phase 4C, create_ui in Phase 5D, create_folder and create_model in Phase 5E, create_script in Phase 6A, modify_script in Phase 6C, create_remote in Phase 6D, run_luau in Phase 6E,
 > modify_instance in Phase 6B, asset_search in Phase 7A, recommend_assets in Phase 7B,
 > insert_asset in Phase 7C, build in Phase 8A, plan_build in Phase 8B, plan_scene in Phase 8C,
 > edit_build / recent_build_context / delete_instance in Phase 8D, save_checkpoint / restore_checkpoint in Phase 8E, analyze_scene in Phase 9A,
 > decompose_intent in Phase 9B, history_summary / history_undo / history_redo in Phase 9C,
 > lint_project in Phase 10A, profile_scene in Phase 10B, repair_scene in Phase 10C,
-> export_package and import_package in Phase 11A, sync_session in Phase 11B, and bundle_assets in Phase 12A); the rest is conceptual. The **Phase 4D bounded multi-step
+> export_package and import_package in Phase 11A, sync_session in Phase 11B, bundle_assets in Phase 12A, and orchestrate_scene in Phase 12B); the rest is conceptual. The **Phase 4D bounded multi-step
 > agent loop** (`cli/agent.py`) builds AI project context on top of these tools; Phase 8A adds
 > the `build` orchestration tool for multi-object scene-aware construction, Phase 8B adds the
 > `plan_build` structured planning tool, Phase 8D adds `edit_build`, `recent_build_context`, and
@@ -19,8 +19,9 @@
 > performance diagnostics and budget verification, Phase 10C adds `repair_scene`
 > for automated, reversible scene defect healing, Phase 11A adds `export_package`
 > and `import_package` for portable manifest packaging and cross-place sync,
-> Phase 11B adds `sync_session` for real-time operational locking and concurrent state synchronization, and
-> Phase 12A adds `bundle_assets` for multi-asset dependency graph packaging and content deduplication.
+> Phase 11B adds `sync_session` for real-time operational locking and concurrent state synchronization,
+> Phase 12A adds `bundle_assets` for multi-asset dependency graph packaging and content deduplication, and
+> Phase 12B adds `orchestrate_scene` for end-to-end autonomous scene orchestration, staged execution pipelines, and automated failure recovery.
 >
 > - **Implemented (Phase 2B):** `create_part` is the first **formal RBXForge tool**. It is
 >   registered in a tool registry on the CLI side (`cli/rbxforge.py`) with metadata — **name,
@@ -708,6 +709,24 @@ as a one-shot flag. The plan's slots are applied by `insert_asset` via `plan_slo
   - `output_file` — optional file path to save bundle JSON.
   - `deduplicate` — optional boolean (default `true`).
 - **CLI & REPL:** REPL command `bundle [path] [file]` and one-shot `--bundle-assets-once [--bundle-target PATH] [--bundle-name NAME] [--bundle-output FILE]`.
+
+### orchestrate_scene (Phase 12B)
+
+- **Purpose:** Executes autonomous multi-stage scene pipelines with end-to-end stage progression, shared context passing, automated condition verification, and transactional failure recovery rollback.
+- **Pipeline Architecture:**
+  - `OrchestrationStep` and `OrchestrationPipeline` define discrete lifecycle stages (e.g. analysis, planning, construction, scripting, inspection, verification, profiling).
+  - `OrchestrationContext` enables cross-stage state propagation, dynamic variable interpolation, and milestone tracking.
+  - Granular stage progression rules with pre-conditions and post-conditions.
+- **Failure Recovery & Rollbacks:**
+  - Configurable recovery policies: `rollback` (default, reverts modifications via `history_undo` / checkpoints), `retry`, `abort`, or `ignore`.
+  - Captures snapshot states prior to critical lifecycle transitions.
+- **Inputs:**
+  - `goal` — required string describing the target scene objective (e.g. `"Build an interactive medieval arena with torches and collision gates"`).
+  - `stages` — optional array of stage names (defaults to `["analyze", "plan", "build", "script", "verify"]`).
+  - `target_path` — optional target container path (default `"Workspace"`).
+  - `recovery_policy` — optional enum (`"rollback"`, `"abort"`, `"retry"`, `"ignore"`, default `"rollback"`).
+  - `max_retries` — optional integer (0..5, default 2).
+- **CLI & REPL:** REPL command `orchestrate <goal>` and one-shot `--orchestrate-scene-once [--orchestrate-goal GOAL]`.
 
 ## Conceptual Tool List
 

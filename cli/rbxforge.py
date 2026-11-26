@@ -4628,6 +4628,16 @@ def repl(rbx, console, prompt="RBXForge> "):
                 if len(parts) >= 2:
                     params["output_file"] = parts[1]
             rbx.bundle_assets(params)
+        elif command == "orchestrate":
+            after = line.strip()[len(command):].strip()
+            params = {"target_path": "Workspace", "goal": "build landmark scene"}
+            if after:
+                parts = after.split(None, 1)
+                if len(parts) >= 1:
+                    params["target_path"] = parts[0]
+                if len(parts) >= 2:
+                    params["goal"] = parts[1]
+            rbx.orchestrate_scene(params)
         elif command == "modify_script":
             after = line.strip()[len(command):].strip()
             params = dict(MODIFY_SCRIPT_DEFAULT_PARAMS) if after else None
@@ -4803,6 +4813,8 @@ def repl(rbx, console, prompt="RBXForge> "):
             print("              - acquire or release an operational lock on path")
             print("  bundle [path] [file]")
             print("              - package scene assets under path into an asset bundle")
+            print("  orchestrate [path] [goal]")
+            print("              - run full autonomous scene lifecycle pipeline (inspect, plan, lint, repair, profile, package)")
             print("  modify_script [path] [source]")
             print("              - run the modify_script tool (updates source of a")
             print("                Script, LocalScript, or ModuleScript)")

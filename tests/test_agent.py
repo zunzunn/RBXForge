@@ -269,6 +269,7 @@ def scenario_tool_definitions_sent_to_ai():
     assert "import_package" in names
     assert "sync_session" in names
     assert "bundle_assets" in names
+    assert "orchestrate_scene" in names
     asset_search = defs[1]
     assert isinstance(asset_search["description"], str) and asset_search["description"]
     assert asset_search["parameters"]["type"] == "object"

@@ -387,6 +387,15 @@ or success. Phase 9A adds `analyze_scene`: it internally uses `inspect_hierarchy
   - State Synchronization & Vector Clocks: Enforces differential delta reconciliation with sequence tracking and vector clocks for partial ordering across distributed sessions.
   - Conflict Resolution: Provides automated collision detection with deterministic merge resolution strategies (`last_write_wins`, `local_wins`, `remote_wins`).
   - Agent Multi-Step Workflows: Autonomous agents can inspect scene state, acquire regional operational locks, apply structural or code modifications, and synchronize deltas cleanly within bounded turn budgets.
+- **Asset Bundle Packaging & Dependency Resolution (`bundle_assets`, Phase 12A):**
+  - Dependency Graph Analysis: `bundle_assets` constructs a DAG of target instances, resolving dependencies topologically using Kahn's algorithm and automatically detecting and breaking cyclic references via DFS.
+  - Content-Addressable Deduplication: Models, parts, and scripts are hashed using SHA-256; identical assets are deduplicated in the final bundle, automatically updating dependency references.
+  - Deployment Pipeline: Bundled assets can be staged, versioned, and exported to JSON for automated deployment into target places.
+- **Autonomous Scene Orchestration (`orchestrate_scene`, Phase 12B & v1.0.0):**
+  - Multi-Stage Lifecycle Execution: `orchestrate_scene` drives complex creation lifecycles through discrete stages (`analyze`, `plan`, `build`, `script`, `verify`, and `profile`).
+  - Context Sharing Across Stages: The `OrchestrationContext` enables cross-stage variable passing, dynamic property resolution, and milestone completion tracking.
+  - Automated Condition Verification: Pre-conditions and post-conditions are evaluated at stage boundaries to ensure safety and structural integrity.
+  - Transactional Failure Recovery: Policies (`rollback`, `retry`, `abort`, `ignore`) ensure that unexpected failures automatically trigger reversible rollbacks via `SessionHistory` and checkpoints, maintaining project stability.
 
 ## Failure Handling (Implemented at the provider + agent layers)
 

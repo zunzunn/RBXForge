@@ -1540,6 +1540,33 @@ def scenario_agent_bundle_assets_query():
     print("OK  agent executes bundle_assets query and reports bundle findings")
 
 
+def scenario_agent_orchestrate_scene_execution():
+    """Phase 12B: agent executes orchestrate_scene and delivers lifecycle execution report."""
+    mod = load_agent_module()
+    orch_call = json.dumps({
+        "tool": "orchestrate_scene",
+        "arguments": {"target_path": "Workspace.Courtyard", "goal": "build courtyard fountain"},
+    })
+    final_msg = json.dumps({"message": "Successfully orchestrated complete scene lifecycle: 6 of 6 stages completed."})
+    provider = SequenceProvider([orch_call, final_msg])
+    rbx = MultiFakeRBX({
+        "inspect_hierarchy": {"ok": True, "result": {"instances_count": 5}},
+        "plan_scene": {"ok": True, "result": {"plan_count": 3}},
+        "lint_project": {"ok": True, "result": {"issues_count": 0}},
+        "repair_scene": {"ok": True, "result": {"repaired_count": 0}},
+        "profile_scene": {"ok": True, "result": {"draw_calls": 30}},
+        "bundle_assets": {"ok": True, "result": {"item_count": 3, "integrity_hash": "12345678"}},
+        "export_package": {"ok": True, "result": {"tree": [{"name": "Fountain", "className": "Model"}]}},
+    })
+    agent = make_agent(provider, rbx=rbx)
+    result = agent.run("orchestrate scene in Workspace.Courtyard")
+    assert result.ok is True, result
+    assert result.tool is None, result
+    assert "orchestrated" in result.message.lower(), result
+    assert [step["tool"] for step in result.steps] == ["orchestrate_scene"], result.steps
+    print("OK  agent executes orchestrate_scene tool and reports lifecycle summary")
+
+
 def scenario_agent_history_undo_action():
     """Phase 9C: history_undo is an action tool: executed once, loop stops, ok reported."""
     mod = load_agent_module()
@@ -4060,6 +4087,7 @@ def main():
     scenario_agent_sync_session_lock_conflict()
     scenario_agent_inspect_then_sync_session()
     scenario_agent_bundle_assets_query()
+    scenario_agent_orchestrate_scene_execution()
     scenario_multistep_inspect_then_create_part()
     scenario_multistep_single_call_still_single_step()
     scenario_create_script_action_tool()

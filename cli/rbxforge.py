@@ -5163,6 +5163,22 @@ def main(argv=None):
         help="optional file path to save exported asset bundle JSON",
     )
     parser.add_argument(
+        "--orchestrate-scene-once", action="store_true", default=False,
+        help="execute autonomous scene lifecycle pipeline and exit",
+    )
+    parser.add_argument(
+        "--orchestrate-target", default="Workspace",
+        help="target hierarchy path for --orchestrate-scene-once (default: Workspace)",
+    )
+    parser.add_argument(
+        "--orchestrate-goal", default="build landmark scene",
+        help="natural-language goal for --orchestrate-scene-once",
+    )
+    parser.add_argument(
+        "--orchestrate-output", default=None,
+        help="optional asset bundle output file for --orchestrate-scene-once",
+    )
+    parser.add_argument(
         "--position", default=None,
         help='absolute 3D position JSON for --insert-asset-once, e.g. '
              '{"x": 0, "y": 5, "z": 0} (mutually exclusive with '
@@ -5357,6 +5373,17 @@ def main(argv=None):
             if args.bundle_output:
                 params["output_file"] = args.bundle_output
             return 0 if rbx.bundle_assets(params, timeout=args.request_timeout) else 4
+        if args.orchestrate_scene_once:
+            if not wait_for_plugin(rbx, args.timeout):
+                return 2
+            params = {
+                "target_path": args.orchestrate_target or "Workspace",
+                "goal": args.orchestrate_goal or "build landmark scene",
+            }
+            if args.orchestrate_output:
+                params["package_output"] = args.orchestrate_output
+            summary = rbx.orchestrate_scene(params, timeout=args.request_timeout)
+            return 0 if (isinstance(summary, dict) and summary.get("ok")) else 4
         if args.modify_script_once:
             if not wait_for_plugin(rbx, args.timeout):
                 return 2

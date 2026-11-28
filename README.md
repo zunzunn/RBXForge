@@ -1,110 +1,130 @@
 # RBXForge
 
-AI-powered CLI/agent for building and modifying Roblox games directly inside an open Roblox
-Studio project.
+> **Version:** 1.0.0 (General Availability)  
+> **Status:** Production-Ready  
+> **Architecture:** Zero external dependencies (Python 3.8+ standard library only)  
+> **Protocol:** Bidirectional local WebSocket transport (`ws://127.0.0.1:7676`)
+
+AI-powered development environment and autonomous agent for building and modifying Roblox games directly inside live Roblox Studio projects.
+
+---
 
 ## What It Is
 
-Run `rbxforge` and enter an interactive AI session:
+Run `rbxforge` to start the interactive AI session and local WebSocket bridge:
 
 ```
 $ rbxforge
 RBXForge > create a small medieval shop
 RBXForge > make it medieval
 RBXForge > add five swords
+RBXForge > orchestrate Build a sci-fi outpost with defense turrets and landing pads
 ```
 
-RBXForge understands your existing project and modifies the currently open Roblox Studio
-project — then verifies the change actually works.
+RBXForge understands your live Roblox project and modifies the currently open Roblox Studio place in real time — creating, inspecting, scripting, profiling, and verifying changes through a safe, reversible tool ecosystem.
 
-## Vision
+---
 
-User prompt → AI agent → inspect project → plan → RBXForge tools → Studio plugin →
-Roblox Studio → verify → fix if needed → report.
-
-The long-term goal is complete gameplay features: 3D objects, maps, UI, NPCs, gameplay systems,
-Luau scripts, RemoteEvents, data systems, shops, inventories, combat, quests, and more.
-
-## Current Status
-
-**Phase 1 (Studio Connection) implemented.** RBXForge runs a local WebSocket server and the
-RBXForge Studio plugin connects to it, announces itself, and answers `ping`/`pong`. No AI, tool
-system, or Studio object operations yet.
-
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
-
-## Phase 1 — Try It
-
-Requires Python 3.8+ (standard library only, no install).
-
-**1. Start RBXForge:**
+## Architecture
 
 ```
+User Prompt / REPL / CLI
+         ↓
+  RBXForge AI Agent (Ollama / Groq / Mock)
+         ↓
+  Tool Registry (36 tools across 10 categories)
+         ↓
+  Local WebSocket Server (ws://127.0.0.1:7676)
+         ↓
+  RBXForge Studio Plugin (ChangeHistoryService & Live Engine)
+         ↓
+  Roblox Studio Workspace
+```
+
+- **Zero External Dependencies:** Built entirely using Python's standard library. No `pip install` required.
+- **Provider-Agnostic:** Works with local models (Ollama, `llama3.2`, `mistral`) or cloud providers (Groq, `llama-3.3-70b-versatile`).
+- **Deterministic & Reversible:** Full differential undo/redo history tracking (`undo`, `redo`, `save_checkpoint`, `restore_checkpoint`).
+- **Quality & Safety Enforced:** Static code/scene linter (`lint_project`), GPU/draw call profiler (`profile_scene`), and automated scene healer (`repair_scene`).
+
+---
+
+## Complete Toolset (36 Tools)
+
+| Category | Tools | Capabilities |
+|---|---|---|
+| **Inspection & Awareness** | `inspect_hierarchy`, `find_instances`, `inspect_instance`, `analyze_scene` | Bounded Workspace scanning, query filtering, and deterministic scene summarization |
+| **Scene Construction** | `create_part`, `create_folder`, `create_model`, `create_ui`, `build`, `edit_build`, `delete_instance` | Geometry, container, and UI instantiation with scene-aware editing |
+| **Planning & Intent** | `plan_build`, `plan_scene`, `decompose_intent` | Multi-step task decomposition and deterministic spatial layout calculation |
+| **Scripting & Logic** | `create_script`, `modify_script`, `create_remote`, `run_luau`, `modify_instance` | Luau script authoring, remote networking, property updates, and sandboxed execution |
+| **Creator Store Assets** | `asset_search`, `recommend_assets`, `insert_asset` | Bounded asset discovery, explainable ranking, and verified Studio placement |
+| **Quality & Optimization** | `lint_project`, `profile_scene`, `repair_scene` | Static lint checks, draw call budgeting, and automated scene auto-healing |
+| **History & State** | `history_summary`, `history_undo`, `history_redo`, `save_checkpoint`, `restore_checkpoint` | Differential transaction recording, undo/redo rollback, and named hierarchy snapshots |
+| **Packaging & Distribution** | `export_package`, `import_package`, `bundle_assets` | Portable JSON package manifests, SHA-256 deduplication, and topological sorting |
+| **Collaboration & Sync** | `sync_session` | Hierarchical operational locks, vector clocks, and multi-agent concurrency sync |
+| **Autonomous Execution** | `orchestrate_scene` | Multi-stage lifecycle pipelines with context passing and failure recovery |
+
+---
+
+## Installation & Quick Start
+
+### 1. Prerequisites
+- Python 3.8+ (standard library only).
+- Roblox Studio (with Plugin HTTP permissions enabled).
+
+### 2. Install the Studio Plugin
+Install the plugin into your Roblox Studio Plugins directory:
+
+```bash
+# macOS default location
+./scripts/install-plugin.sh
+
+# Or specify a custom Plugins directory:
+./scripts/install-plugin.sh "/path/to/Roblox/Plugins"
+```
+
+Restart Roblox Studio, open any place, and in the **Plugins** ribbon tab click **RBXForge → Connect**.
+
+### 3. Start RBXForge
+
+```bash
 ./bin/rbxforge
 ```
 
-It prints `listening on ws://127.0.0.1:7676` and drops into a prompt.
+By default, RBXForge listens on `ws://127.0.0.1:7676` and launches the interactive AI REPL.
 
-**2. Load the plugin in Roblox Studio:**
+---
 
-Install a real copy into Studio's Plugins directory (Studio skips symlinks, so do not symlink):
+## CLI & Non-Interactive Usage
 
-```
-scripts/install-plugin.sh                 # default Plugins dir
-scripts/install-plugin.sh "/Users/you/Documents/Roblox/Plugins"   # your custom "Plugins Dir"
-```
+RBXForge supports full non-interactive execution for automation and CI:
 
-Default locations: macOS `~/Library/Application Support/Roblox/Plugins`, Windows
-`%LOCALAPPDATA%\Roblox\Plugins`. If you changed Studio's **Plugins Dir** (File → Studio
-Settings → Studio → Directories), pass that folder.
+```bash
+# Verify connection
+python3 cli/rbxforge.py --ping-once
 
-Restart Studio, then in Studio: **Plugins** tab → **RBXForge** → **Connect** (allow HTTP
-requests for the plugin if prompted). Studio Output should show `[RBXForge] connected to RBXForge
-server`.
+# Autonomous scene orchestration
+python3 cli/rbxforge.py --orchestrate-scene-once --orchestrate-goal "Build a sci-fi outpost with defense turrets"
 
-**3. Verify the connection in the RBXForge prompt:**
+# Static project linting
+python3 cli/rbxforge.py --lint-project-once --lint-path "Workspace"
 
-```
-RBXForge> status      # shows the connected plugin
-RBXForge> ping        # RBXForge -> plugin ping, plugin replies pong
-RBXForge> quit        # stop RBXForge
+# Performance profiling
+python3 cli/rbxforge.py --profile-scene-once
+
+# Export portable package manifest
+python3 cli/rbxforge.py --export-package-once --export-target "Workspace/Shop" --export-output "shop.json"
 ```
 
-Non-interactive one-shot (waits for the plugin, pings once, exits):
-
-```
-./bin/rbxforge --ping-once --port 7676
-```
-
-Automated protocol tests (no Studio needed):
-
-```
-python3 tests/test_protocol.py
-```
-
-## Planned Architecture
-
-```
-AI model → agent → RBXForge tool system → local WebSocket (planned) → Studio plugin → Roblox Studio
-```
-
-Provider-agnostic (Ollama initially, NVIDIA NIM supported). Tools, not arbitrary mutation.
-Everything flows through a dedicated Studio plugin. The local WebSocket connection to the plugin
-is implemented (Phase 1); the AI/tool layers are planned.
-
-## Development Approach
-
-Small, verified milestones. One focused capability at a time; verify before moving on.
+---
 
 ## Documentation
 
-- [docs/PROJECT.md](docs/PROJECT.md) — project source of truth
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — intended architecture
-- [docs/ROADMAP.md](docs/ROADMAP.md) — phased roadmap
-- [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decisions
-- [docs/AGENT.md](docs/AGENT.md) — agent behavior
-- [docs/TOOLS.md](docs/TOOLS.md) — planned tool system
-- [docs/PLUGIN.md](docs/PLUGIN.md) — planned Studio plugin
-- [docs/AI.md](docs/AI.md) — AI provider architecture
-- [docs/PROTOCOL.md](docs/PROTOCOL.md) — communication protocol (draft)
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — development rules
+- [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md) — v1.0.0 GA release notes
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Phased development roadmap
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture and data flow
+- [docs/TOOLS.md](docs/TOOLS.md) — Full specification of all 36 tools
+- [docs/PROTOCOL.md](docs/PROTOCOL.md) — Local WebSocket protocol specification
+- [docs/PROJECT.md](docs/PROJECT.md) — Core project definition & principles
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Architecture Decision Records (ADRs)
+- [docs/AI.md](docs/AI.md) — AI provider layer (Ollama, Groq)
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — Development rules and verification criteria

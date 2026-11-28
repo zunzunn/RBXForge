@@ -130,15 +130,15 @@ work in Roblox Studio**.
 | Stage | Status |
 | --- | --- |
 | Project definition and documentation | **Done** (Phases 0–2A) |
-| CLI | **Implemented (minimal)** — local WebSocket server, interactive REPL, `create_part` tool |
-| Studio plugin | **Implemented (minimal)** — connects to RBXForge, echoes/ping-pong, executes `create_part` |
-| Communication protocol | **Implemented** — connection, ping/pong, tool requests/responses |
-| Tool system | **Partially implemented** — `create_part` live end-to-end; more tools planned |
-| AI provider layer | **Implemented (Phase 3A)** — Ollama + mock backends, env config |
-| AI agent | **Planned** — not implemented |
+| CLI & REPL | **Done** (v1.0.0 GA) — local WebSocket server, interactive AI REPL, 36 registered tools |
+| Studio plugin | **Done** (v1.0.0 GA) — bidirectional WebSocket channel, ChangeHistoryService, execution engine |
+| Communication protocol | **Done** (v1.0.0 GA) — schema-validated JSON-RPC over local WebSocket |
+| Tool system | **Done** (v1.0.0 GA) — 36 tools across 10 functional categories |
+| AI provider layer | **Done** (Phases 3A, 4E) — Ollama, Groq, and Mock backends with automatic fallback |
+| AI agent & orchestration | **Done** (Phases 3B–12B) — multi-step bounded loop, build planning, and autonomous orchestration |
 
-Implementation exists for the connection, tool layer, and provider layer. The **agent loop** that
-ties them together is the next phase and is **not** implemented yet.
+RBXForge v1.0.0 General Availability is delivered and verified across all 12 roadmap phases.
+The system is production-ready with zero external runtime dependencies.
 
 ## What RBXForge Is NOT
 

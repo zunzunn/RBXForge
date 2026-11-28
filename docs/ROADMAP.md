@@ -1070,7 +1070,7 @@ mutations executed during a session.
 
 ## Phase 13 — Terminal User Interface (TUI) Dashboard
 
-> **Status:** In progress. A pure standard-library terminal dashboard transforming RBXForge from
+> **Status:** Done. A pure standard-library terminal dashboard transforming RBXForge from
 > a single-line command prompt into a high-visibility, multi-pane AI workstation running alongside Roblox Studio.
 
 **Goal:** provide real-time visibility into scene metrics, operational locks, transaction undo/redo stacks, live Studio connection pulses, and streaming autonomous agent execution without third-party dependencies.
@@ -1126,4 +1126,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 10 — Static Analysis, Profiling & Scene Healing | **Done** (10A `lint_project`, 10B `profile_scene`, 10C `repair_scene`) |
 | Phase 11 — Place Packaging & Manifest Sync | **Done** (11A `export_package`, `import_package`, 11B `sync_session` operational locking) |
 | Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **Done** (12A `bundle_assets`, 12B `orchestrate_scene` & v1.0.0 GA) |
-| Phase 13 — Terminal User Interface (TUI) Dashboard | **In progress** (13A ANSI screen engine, 13B multi-pane layout, 13C event wiring & fallback REPL) |
+| Phase 13 — Terminal User Interface (TUI) Dashboard | **Done** (13A ANSI screen engine, 13B multi-pane layout, 13C event wiring & fallback REPL) |

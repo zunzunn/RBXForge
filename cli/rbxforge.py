@@ -4884,6 +4884,10 @@ def main(argv=None):
         help="show program's version number and exit",
     )
     parser.add_argument(
+        "--no-tui", action="store_true",
+        help="disable interactive TUI dashboard and use standard line REPL",
+    )
+    parser.add_argument(
         "--ping-once", action="store_true",
         help="wait for the plugin to connect, send one ping, report, then exit",
     )
@@ -5481,7 +5485,18 @@ def main(argv=None):
                 reference_path=args.reference_path, plan_slot=args.plan_slot,
                 timeout=args.request_timeout,
             ) else 4
-        repl(rbx, console)
+        if not getattr(args, "no_tui", False) and hasattr(sys.stdin, "isatty") and sys.stdin.isatty():
+            try:
+                from tui import run_tui
+            except ImportError:
+                try:
+                    from cli.tui import run_tui
+                except ImportError:
+                    run_tui = None
+            if run_tui is None or not run_tui(rbx):
+                repl(rbx, console)
+        else:
+            repl(rbx, console)
     finally:
         rbx.stop()
     return 0

@@ -1068,6 +1068,36 @@ mutations executed during a session.
 
 ---
 
+## Phase 13 — Terminal User Interface (TUI) Dashboard
+
+> **Status:** In progress. A pure standard-library terminal dashboard transforming RBXForge from
+> a single-line command prompt into a high-visibility, multi-pane AI workstation running alongside Roblox Studio.
+
+**Goal:** provide real-time visibility into scene metrics, operational locks, transaction undo/redo stacks, live Studio connection pulses, and streaming autonomous agent execution without third-party dependencies.
+
+**Architecture & Constraints:**
+- **Zero runtime dependencies:** Implemented strictly using Python's standard library (`termios`, `tty`, `select`, `os`, `sys`). No `textual` or `rich`.
+- **Pure VT100/ANSI rendering:** Alternate screen buffer (`\x1b[?1049h`), non-blocking keyboard input loop, double-buffered screen diffing or line rendering, and responsive window resize (`SIGWINCH`) handling.
+- **Graceful Fallback:** Automatically falls back to the classic line-based REPL when running without a TTY, inside a pipe, or with `--no-tui`.
+
+**Deliverables:**
+
+- **Phase 13A — ANSI Terminal Screen Manager (`cli/tui_engine.py`):**
+  - Raw mode terminal manager (`TerminalScreen`) with alternate screen buffer switching and cursor restoration.
+  - Non-blocking stdin keyboard event loop parsing arrow keys, Enter, Backspace, Ctrl+C, Ctrl+D, Ctrl+Z, and Escape sequences.
+  - Window dimension tracking via `os.get_terminal_size()` and signal handling (`SIGWINCH`).
+- **Phase 13B — Multi-Pane Layout & Widgets (`cli/tui_layout.py`):**
+  - Left Pane (60-65%): Scrollable AI Agent chat log, user input prompt, and multi-stage orchestration progress bar.
+  - Right Top Pane: Live Studio Connection widget with ping pulse, Place ID, and port status.
+  - Right Middle Pane: Live Scene Diagnostics widget showing triangle estimation, draw calls budget, and lint violation tallies.
+  - Right Bottom Pane: Session History transaction stack displaying recent reversible mutations and `[Undo]` / `[Redo]` availability.
+- **Phase 13C — Integration & CLI Wiring (`cli/rbxforge.py`):**
+  - Event wiring connecting WebSocket callbacks and `SessionHistory` events directly to TUI updates.
+  - Default interactive startup launches TUI; `--no-tui` retains standard line REPL.
+  - Comprehensive unit and integration test suite (`tests/test_tui.py`).
+
+---
+
 ## No Dates
 
 This roadmap intentionally assigns **no dates**. Order and dependencies matter; calendar
@@ -1096,3 +1126,4 @@ estimates are avoided until the system is real and measurable.
 | Phase 10 — Static Analysis, Profiling & Scene Healing | **Done** (10A `lint_project`, 10B `profile_scene`, 10C `repair_scene`) |
 | Phase 11 — Place Packaging & Manifest Sync | **Done** (11A `export_package`, `import_package`, 11B `sync_session` operational locking) |
 | Phase 12 — Asset Bundle Pipeline & v1.0.0 Release | **Done** (12A `bundle_assets`, 12B `orchestrate_scene` & v1.0.0 GA) |
+| Phase 13 — Terminal User Interface (TUI) Dashboard | **In progress** (13A ANSI screen engine, 13B multi-pane layout, 13C event wiring & fallback REPL) |
